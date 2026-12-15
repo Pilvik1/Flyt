@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $env:FLYT_STATE_DIR = Join-Path $env:RUNNER_TEMP 'flyt-live-state'
 $ConcurrentDeskName = "$DeskName-secondary"
 $ConfiguredDeskName = "$DeskName-configured"
+$desksDeleted = $false
 
 function Invoke-LiveFlyt {
     param([Parameter(ValueFromRemainingArguments)][string[]] $Arguments)
@@ -330,25 +331,18 @@ try {
     if ($afterDeleteAll.Count -ne 0) {
         throw "Delete-all left registered Desks behind: $($afterDeleteAll.sessionName -join ', ')"
     }
+    $desksDeleted = $true
 }
 finally {
-    try {
-        Invoke-LiveFlyt desk stop --name $DeskName | Write-Host
-    }
-    catch {
-        Write-Warning "Cleanup failed: $_"
-    }
-    try {
-        Invoke-LiveFlyt desk stop --name $ConcurrentDeskName | Write-Host
-    }
-    catch {
-        Write-Warning "Concurrent Desk cleanup failed: $_"
-    }
-    try {
-        Invoke-LiveFlyt desk stop --name $ConfiguredDeskName | Write-Host
-    }
-    catch {
-        Write-Warning "Configured Desk cleanup failed: $_"
+    if (-not $desksDeleted) {
+        foreach ($cleanupName in @($DeskName, $ConcurrentDeskName, $ConfiguredDeskName)) {
+            try {
+                Invoke-LiveFlyt desk stop --name $cleanupName | Write-Host
+            }
+            catch {
+                Write-Warning "Desk cleanup failed for ${cleanupName}: $_"
+            }
+        }
     }
 }
 
