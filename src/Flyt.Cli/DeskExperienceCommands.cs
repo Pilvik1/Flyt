@@ -17,73 +17,91 @@ internal static partial class Program
         CancellationToken cancellationToken)
     {
         var name = GetOption(args, "--name");
+        var suppliedTemplate = false;
         if (name is null && GetOption(args, "--template") is { } templateReference)
         {
             var path = Path.GetFullPath(GetOption(args, "--path") ?? Environment.CurrentDirectory);
             var (template, _) = await DeskTemplateLoader.LoadAsync(templateReference, path, cancellationToken)
                 .ConfigureAwait(false);
             name = PsmuxLayoutPlanner.NormalizeSessionName(template.Name);
+            suppliedTemplate = true;
         }
 
         if (name is null)
         {
             var requestedPath = Path.GetFullPath(GetOption(args, "--path") ?? Environment.CurrentDirectory);
-            var recent = await store.ListDesksAsync(cancellationToken).ConfigureAwait(false);
-            name = GetOption(args, "--sessions") is not null
-                ? null
-                : recent.FirstOrDefault(value => string.Equals(
+            if (GetOption(args, "--sessions") is not null)
+            {
+                throw new ArgumentException(
+                    "Creating a Desk from --sessions now requires 'flyt desk new'.");
+            }
+
+            var desks = await store.ListDesksAsync(cancellationToken).ConfigureAwait(false);
+            var matches = desks.Where(value => string.Equals(
                     Path.GetFullPath(value.WorkspacePath),
                     requestedPath,
                     OperatingSystem.IsWindows()
                         ? StringComparison.OrdinalIgnoreCase
-                        : StringComparison.Ordinal))?.SessionName;
+                        : StringComparison.Ordinal)).ToArray();
+            if (matches.Length == 0)
+            {
+                throw new KeyNotFoundException(
+                    $"No Desk is registered for '{requestedPath}'. Create one with 'flyt desk new --path . --name NAME'.");
+            }
+
+            if (matches.Length == 1)
+            {
+                name = matches[0].SessionName;
+            }
+            else if (Console.IsInputRedirected)
+            {
+                throw new InvalidOperationException(
+                    $"Multiple Desks match '{requestedPath}': {string.Join(", ", matches.Select(value => value.SessionName))}. "
+                    + "Specify --name.");
+            }
+            else
+            {
+                name = AnsiConsole.Prompt(
+                    new SelectionPrompt<string>()
+                        .Title("Open which Desk?")
+                        .PageSize(12)
+                        .AddChoices(matches.Select(value => value.SessionName)));
+            }
         }
         else
         {
             name = PsmuxLayoutPlanner.NormalizeSessionName(name);
         }
-        name ??= $"flyt-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}";
 
         var desk = await store.GetDeskAsync(name, cancellationToken).ConfigureAwait(false);
         if (desk is null)
         {
-            var startArguments = args
-                .Where(value => !string.Equals(value, "--notify", StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            if (GetOption(args, "--name") is null)
-            {
-                startArguments.AddRange(["--name", name]);
-            }
+            throw new KeyNotFoundException(
+                $"Desk '{name}' is not registered. Create it with 'flyt desk new --name {name} --path .'.");
+        }
 
-            var started = await StartDeskAsync(
+        if (suppliedTemplate)
+        {
+            throw new InvalidOperationException(
+                $"Desk '{name}' is already registered. Opening a template never replaces persisted panes. "
+                + $"Use 'flyt desk configure --name {name} --replace' to replace it explicitly.");
+        }
+
+        var snapshot = await DeskRuntime.ReconcileAsync(
+            psmux, store, applyStyles: true, captureFailures: true, cancellationToken).ConfigureAwait(false);
+        desk = snapshot.Desks.Single(value => string.Equals(
+            value.SessionName, name, StringComparison.OrdinalIgnoreCase));
+        if (desk.Status is DeskStatus.Missing or DeskStatus.Stopped)
+        {
+            var reopened = await ReopenDeskAsync(
                 psmux,
                 store,
                 providers,
-                startArguments.ToArray(),
+                ["--name", name],
                 cancellationToken).ConfigureAwait(false);
-            if (started != 0)
+            if (reopened != 0)
             {
-                return started;
-            }
-        }
-        else
-        {
-            var snapshot = await DeskRuntime.ReconcileAsync(
-                psmux, store, applyStyles: true, captureFailures: true, cancellationToken).ConfigureAwait(false);
-            desk = snapshot.Desks.Single(value => string.Equals(
-                value.SessionName, name, StringComparison.OrdinalIgnoreCase));
-            if (desk.Status is DeskStatus.Missing or DeskStatus.Stopped)
-            {
-                var reopened = await ReopenDeskAsync(
-                    psmux,
-                    store,
-                    providers,
-                    ["--name", name],
-                    cancellationToken).ConfigureAwait(false);
-                if (reopened != 0)
-                {
-                    return reopened;
-                }
+                return reopened;
             }
         }
 
@@ -113,13 +131,53 @@ internal static partial class Program
         var workspaceLabel = await GetWorkspaceLabelAsync(desk, cancellationToken).ConfigureAwait(false);
         if (HasFlag(args, "--no-attach"))
         {
-            var snapshot = await DeskRuntime.ReconcileAsync(
+            var readySnapshot = await DeskRuntime.ReconcileAsync(
                 psmux, store, applyStyles: true, captureFailures: true, cancellationToken).ConfigureAwait(false);
             var dispatch = await DeskQueueDispatcher.DispatchAsync(
-                psmux, store, snapshot, name, cancellationToken).ConfigureAwait(false);
+                psmux, store, readySnapshot, name, cancellationToken).ConfigureAwait(false);
             await UpdateIntegratedChromeAsync(
-                psmux, snapshot, dispatch, name, workspaceLabel, cancellationToken).ConfigureAwait(false);
+                psmux, readySnapshot, dispatch, name, workspaceLabel, cancellationToken).ConfigureAwait(false);
             AnsiConsole.MarkupLine($"[green]Desk cockpit ready:[/] {Markup.Escape(name)}");
+            return 0;
+        }
+
+        var openInWindow = HasFlag(args, "--window");
+        if (!openInWindow && PsmuxClient.IsAttachedClient())
+        {
+            if (Console.IsInputRedirected)
+            {
+                throw new InvalidOperationException(
+                    "Flyt is already attached to psmux. Use 'flyt desk switch --name NAME' or 'flyt desk open --name NAME --window'.");
+            }
+
+            var attachedAction = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("Flyt is already attached. How should this Desk open?")
+                    .AddChoices("Switch here", "Open in new window", "Cancel"));
+            if (attachedAction == "Cancel")
+            {
+                return 2;
+            }
+
+            openInWindow = attachedAction == "Open in new window";
+            if (!openInWindow)
+            {
+                await psmux.SwitchClientAsync(name, cancellationToken).ConfigureAwait(false);
+                await store.MarkDeskOpenedAsync(name, cancellationToken).ConfigureAwait(false);
+                return 0;
+            }
+        }
+
+        if (openInWindow)
+        {
+            var launcher = new WindowsTerminalLauncher(CommandExecutor);
+            await launcher.LaunchDeskAsync(
+                name,
+                desk.WorkspacePath,
+                HasFlag(args, "--allow-small-terminal"),
+                cancellationToken).ConfigureAwait(false);
+            await store.MarkDeskOpenedAsync(name, cancellationToken).ConfigureAwait(false);
+            AnsiConsole.MarkupLine($"[green]Desk opened in a new window:[/] {Markup.Escape(name)}");
             return 0;
         }
 
@@ -132,6 +190,7 @@ internal static partial class Program
             monitorCancellation.Token);
         try
         {
+            await store.MarkDeskOpenedAsync(name, cancellationToken).ConfigureAwait(false);
             return await psmux.AttachAsync(name, cancellationToken).ConfigureAwait(false);
         }
         finally

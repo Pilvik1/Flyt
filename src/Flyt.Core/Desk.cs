@@ -46,7 +46,15 @@ public sealed record Desk(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? LastReconciledAt,
     string LayoutName = "tiled",
-    string? FocusedPaneName = null);
+    string? FocusedPaneName = null,
+    DateTimeOffset? LastOpenedAt = null);
+
+public sealed record DeskDeletionResult(
+    string SessionName,
+    int WorkItemsDeleted,
+    int FailureReceiptsDeleted,
+    int EventsDeleted,
+    int PanesDeleted);
 
 public sealed record DeskPane(
     Guid Id,

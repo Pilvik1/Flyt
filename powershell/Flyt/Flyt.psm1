@@ -37,7 +37,7 @@ function Get-FlytCompletionSnapshot {
 
     try {
         $launch = Get-FlytLaunchSpec
-        $arguments = @($launch.Prefix) + @('desk', 'status', '--json')
+        $arguments = @($launch.Prefix) + @('desk', 'list', '--json')
         $json = (& $launch.FileName @arguments 2>$null | Out-String).Trim()
         if ($LASTEXITCODE -eq 0 -and $json) {
             $script:FlytCompletionSnapshot = $json | ConvertFrom-Json
@@ -60,7 +60,7 @@ function Get-FlytCompletionCandidates {
 
     $topLevel = @('doctor', 'desk', 'mission', 'help', 'version')
     $deskCommands = @(
-        'configure', 'open', 'start', 'status', 'watch', 'send', 'queue',
+        'manage', 'list', 'new', 'configure', 'open', 'switch', 'delete', 'start', 'status', 'watch', 'send', 'queue',
         'recover', 'reopen', 'failures', 'history', 'handoff', 'attach',
         'focus', 'restart-pane', 'logs', 'stop', 'notify', 'template'
     )
@@ -157,8 +157,12 @@ function Get-FlytCompletionCandidates {
             }
             if ($prior.Count -ge 2 -and $prior[0] -eq 'desk') {
                 switch ($prior[1]) {
-                    'configure' { @('--path', '--name', '--panes', '--providers', '--working-directories', '--force', '--open') }
-                    'open' { @('--name', '--path', '--template', '--no-attach', '--allow-small-terminal') }
+                    'configure' { @('--path', '--name', '--panes', '--providers', '--working-directories', '--force', '--open', '--replace', '--yes') }
+                    'list' { @('--json') }
+                    'new' { @('--name', '--path', '--template', '--sessions', '--dry-run') }
+                    'open' { @('--name', '--path', '--no-attach', '--window', '--allow-small-terminal') }
+                    'switch' { @('--name') }
+                    'delete' { @('--name', '--stop', '--yes') }
                     'start' { @('--name', '--path', '--template', '--sessions', '--dry-run') }
                     'status' { @('--json') }
                     'watch' { @('--name', '--role', '--tag', '--notify', '--interval') }
@@ -364,12 +368,15 @@ function Open-FlytDesk {
     param(
         [string] $Name,
         [string] $Path = (Get-Location).Path,
-        [string] $Template
+        [string] $Template,
+        [switch] $Window
     )
 
-    $arguments = @('desk', 'open', '--path', (Resolve-Path -LiteralPath $Path).Path)
+    $verb = if ($Template) { 'new' } else { 'open' }
+    $arguments = @('desk', $verb, '--path', (Resolve-Path -LiteralPath $Path).Path)
     if ($Name) { $arguments += @('--name', $Name) }
     if ($Template) { $arguments += @('--template', $Template) }
+    if ($Window -and -not $Template) { $arguments += '--window' }
     Invoke-Flyt @arguments
 }
 

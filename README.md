@@ -126,7 +126,13 @@ flyt desk configure --path . --name product-review --panes 4 `
 Useful commands:
 
 ```powershell
+flyt desk                         # Interactive lifecycle manager
+flyt desk list                    # Read-only; does not change recency
 flyt desk open --path .
+flyt desk open --name product-review --window
+flyt desk switch --name product-review
+flyt desk stop --name product-review
+flyt desk delete --name product-review --stop
 flyt desk status
 flyt desk add-pane --name product-review --provider codex --pane reviewer-2
 flyt desk remove-pane --name product-review --pane reviewer-2

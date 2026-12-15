@@ -278,6 +278,35 @@ public sealed class PsmuxClientTests
     }
 
     [Fact]
+    public async Task SwitchClient_TargetsTheRequestedDeskWithoutNestedAttach()
+    {
+        var executor = new FakeCommandExecutor();
+        var client = new PsmuxClient(executor);
+
+        await client.SwitchClientAsync("product review");
+
+        var invocation = Assert.Single(executor.Invocations);
+        Assert.Equal(["switch-client", "-t", "product-review"], invocation.Arguments);
+    }
+
+    [Fact]
+    public void WindowsTerminalLauncher_PreservesHostileArgumentsAsBoundaries()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), "Flyt space & ünicode");
+
+        var invocation = WindowsTerminalLauncher.BuildInvocation(
+            "Desk name & review",
+            workspace,
+            allowSmallTerminal: true);
+
+        Assert.Equal("wt.exe", invocation.FileName);
+        Assert.Contains(Path.GetFullPath(workspace), invocation.Arguments);
+        Assert.Contains(PsmuxLayoutPlanner.NormalizeSessionName("Desk name & review"), invocation.Arguments);
+        Assert.Contains("--allow-small-terminal", invocation.Arguments);
+        Assert.DoesNotContain(invocation.Arguments, argument => argument.Contains('"'));
+    }
+
+    [Fact]
     public async Task PaneOperations_QualifySessionLocalPaneIds()
     {
         var executor = new FakeCommandExecutor();

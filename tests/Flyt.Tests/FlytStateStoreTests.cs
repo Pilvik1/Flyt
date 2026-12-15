@@ -603,6 +603,165 @@ public sealed class FlytStateStoreTests : IDisposable
             () => store.RemoveDeskPaneAsync("dynamic", "reviewer", "tiled"));
     }
 
+    [Fact]
+    public async Task DeskRecency_ChangesOnlyWhenDeskIsOpened()
+    {
+        var store = new FlytStateStore(Path.Combine(_directory, "recency.db"));
+        await store.InitializeAsync();
+        await store.SaveDeskAsync(CreateDesk("alpha"));
+        await store.SaveDeskAsync(CreateDesk("beta"));
+
+        var opened = await store.MarkDeskOpenedAsync("alpha");
+        var openedAt = Assert.IsType<DateTimeOffset>(opened.LastOpenedAt);
+        await store.UpdateDeskRuntimeAsync(
+            "beta",
+            DeskStatus.Running,
+            new Dictionary<string, string> { ["builder"] = "%9" });
+
+        var desks = await store.ListDesksAsync();
+
+        Assert.Equal("alpha", desks[0].SessionName);
+        Assert.Equal(openedAt, desks[0].LastOpenedAt);
+        Assert.Null(desks[1].LastOpenedAt);
+    }
+
+    [Fact]
+    public async Task DeleteDesk_RemovesAggregateAndPreservesMissions()
+    {
+        var store = new FlytStateStore(Path.Combine(_directory, "delete.db"));
+        await store.InitializeAsync();
+        var desk = await store.SaveDeskAsync(CreateDesk("obsolete"));
+        var pane = Assert.Single(desk.Panes);
+        var mission = Mission.Create("Keep this mission", _directory);
+        await store.CreateMissionAsync(mission);
+        await store.EnqueueWorkItemAsync("obsolete", pane.Name, "Review", expensive: false);
+        await store.AddFailureReceiptAsync(new DeskFailureReceipt(
+            Guid.NewGuid(), desk.Id, pane.Id, pane.Name, pane.Provider,
+            pane.WorkingDirectory, pane.LaunchCommand, 42, "Synthetic", "Output", null,
+            DateTimeOffset.UtcNow));
+        await store.AddDeskEventAsync(desk.Id, "desk.test", null, "Synthetic event");
+
+        var result = await store.DeleteDeskAsync("obsolete");
+
+        Assert.Equal("obsolete", result.SessionName);
+        Assert.Equal(1, result.PanesDeleted);
+        Assert.Equal(1, result.WorkItemsDeleted);
+        Assert.Equal(1, result.FailureReceiptsDeleted);
+        Assert.True(result.EventsDeleted >= 2);
+        Assert.Null(await store.GetDeskAsync("obsolete"));
+        Assert.NotNull(await store.GetMissionAsync(mission.Id));
+    }
+
+    [Fact]
+    public async Task DeleteDesk_RollsBackAggregateWhenFinalDeleteFails()
+    {
+        var databasePath = Path.Combine(_directory, "delete-rollback.db");
+        var store = new FlytStateStore(databasePath);
+        await store.InitializeAsync();
+        var desk = await store.SaveDeskAsync(CreateDesk("protected"));
+        await store.EnqueueWorkItemAsync("protected", "builder", "Keep", expensive: false);
+        await store.AddDeskEventAsync(desk.Id, "desk.test", null, "Keep");
+        await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TRIGGER prevent_desk_delete
+                BEFORE DELETE ON desks
+                BEGIN
+                    SELECT RAISE(ABORT, 'synthetic delete failure');
+                END;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await Assert.ThrowsAsync<SqliteException>(() => store.DeleteDeskAsync("protected"));
+
+        Assert.NotNull(await store.GetDeskAsync("protected"));
+        Assert.Single(await store.ListWorkItemsAsync("protected"));
+        Assert.Contains(
+            await store.ListDeskEventsAsync("protected", limit: 100),
+            value => value.EventType == "desk.test");
+    }
+
+    [Fact]
+    public async Task Initialize_MigratesVersionElevenDeskRecency()
+    {
+        var databasePath = Path.Combine(_directory, "v11.db");
+        Directory.CreateDirectory(_directory);
+        var updatedAt = DateTimeOffset.UtcNow.AddDays(-2).ToString(
+            "O", System.Globalization.CultureInfo.InvariantCulture);
+        await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE desks (
+                    id TEXT PRIMARY KEY,
+                    session_name TEXT NOT NULL UNIQUE,
+                    workspace_path TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    last_reconciled_at TEXT NULL,
+                    template_name TEXT NULL,
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    max_concurrent_expensive_tasks INTEGER NOT NULL DEFAULT 2,
+                    memory_warning_megabytes INTEGER NOT NULL DEFAULT 12000,
+                    layout_name TEXT NOT NULL DEFAULT 'tiled',
+                    focused_pane_name TEXT NULL
+                );
+                INSERT INTO desks (
+                    id, session_name, workspace_path, status, created_at, updated_at
+                ) VALUES (
+                    $id, 'legacy-desk', $path, 'Stopped', $updatedAt, $updatedAt
+                );
+                PRAGMA user_version = 11;
+                """;
+            command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+            command.Parameters.AddWithValue("$path", _directory);
+            command.Parameters.AddWithValue("$updatedAt", updatedAt);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var store = new FlytStateStore(databasePath);
+        var backupPath = await store.InitializeAsync();
+
+        Assert.NotNull(backupPath);
+        Assert.True(File.Exists(backupPath));
+
+        await using var verification = new SqliteConnection($"Data Source={databasePath}");
+        await verification.OpenAsync();
+        await using var verifyCommand = verification.CreateCommand();
+        verifyCommand.CommandText = "SELECT last_opened_at, (SELECT user_version FROM pragma_user_version) FROM desks;";
+        await using var reader = await verifyCommand.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(updatedAt, reader.GetString(0));
+        Assert.Equal(12, reader.GetInt32(1));
+    }
+
+    private Desk CreateDesk(string name)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var deskId = Guid.NewGuid();
+        return new Desk(
+            deskId,
+            name,
+            _directory,
+            null,
+            [],
+            2,
+            12_000,
+            DeskStatus.Running,
+            [new DeskPane(
+                Guid.NewGuid(), deskId, "%1", AgentProvider.Codex, "builder", _directory,
+                "codex", "builder", "Build", "blue", [], null,
+                DeskPaneStatus.Running, DeskStateSource.Registered, null, null, now, now, now)],
+            now,
+            now,
+            now);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

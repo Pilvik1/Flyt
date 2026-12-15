@@ -287,7 +287,7 @@ internal static partial class Program
                 AnsiConsole.MarkupLine("[bold]First run[/]");
                 AnsiConsole.MarkupLine("  1. [aqua]flyt doctor[/] — check prerequisites");
                 AnsiConsole.MarkupLine("  2. [aqua]flyt desk configure --path .[/] — choose panes and providers");
-                AnsiConsole.MarkupLine("  3. [aqua]flyt desk open --path . --template default[/] — enter the cockpit");
+                AnsiConsole.MarkupLine("  3. [aqua]flyt desk open --path .[/] — enter the configured cockpit");
                 AnsiConsole.MarkupLine("  4. [aqua]flyt doctor --interactive --template default[/] — prove the real Windows host");
                 return 0;
             case "guide":
@@ -339,12 +339,19 @@ internal static partial class Program
 
     private static void PrintDeskHelp()
     {
-        AnsiConsole.MarkupLine("[bold]Open and observe[/]");
+        AnsiConsole.MarkupLine("[bold]Manage lifecycle[/]");
+        AnsiConsole.MarkupLine("[aqua]flyt desk[/]                              Interactive Desk manager");
+        AnsiConsole.MarkupLine("[aqua]flyt desk list[/] [[--json]]              List Desks without changing recency");
         AnsiConsole.MarkupLine(
-            "[aqua]flyt desk start[/] [[--name NAME]] [[--path PATH]] "
+            "[aqua]flyt desk new[/] --name NAME [[--path PATH]] "
             + "[[--template NAME|PATH]] [[--sessions claude:planner,codex:reviewer]] [[--dry-run]]");
         AnsiConsole.MarkupLine(
-            "[aqua]flyt desk open[/] [[--name NAME]] [[--path PATH]] [[--template NAME|PATH]] [[--no-attach]] [[--allow-small-terminal]]");
+            "[aqua]flyt desk open[/] [[--name NAME]] [[--path PATH]] [[--window]] [[--no-attach]] [[--allow-small-terminal]]");
+        AnsiConsole.MarkupLine("[aqua]flyt desk switch[/] --name NAME          Switch the attached psmux client");
+        AnsiConsole.MarkupLine("[aqua]flyt desk stop[/] --name NAME            Idempotently stop and retain a Desk");
+        AnsiConsole.MarkupLine("[aqua]flyt desk delete[/] --name NAME [[--stop]] [[--yes]]");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[bold]Open and observe[/]");
         AnsiConsole.MarkupLine("[aqua]flyt desk status|watch[/] [[filters]] [[--json|--notify]]");
         AnsiConsole.MarkupLine("[aqua]flyt desk attach[/] --name NAME [[--allow-small-terminal]]");
         AnsiConsole.WriteLine();
@@ -364,7 +371,6 @@ internal static partial class Program
         AnsiConsole.MarkupLine("[aqua]flyt desk reopen[/] --name NAME");
         AnsiConsole.MarkupLine("[aqua]flyt desk failures[/] --name NAME [[--json]]");
         AnsiConsole.MarkupLine("[aqua]flyt desk history[/] [[--name NAME]] [[--search TEXT]] [[--json]]");
-        AnsiConsole.MarkupLine("[aqua]flyt desk stop[/] --name NAME");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Setup and diagnostics[/]");
         AnsiConsole.MarkupLine("[aqua]flyt desk notify[/] [[--title TEXT]] [[--text TEXT]]");
