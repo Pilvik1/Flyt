@@ -238,6 +238,12 @@ public sealed class PsmuxClient(
                 cancellationToken).ConfigureAwait(false);
         }
 
+        await RunRequiredAsync(
+            new CommandInvocation(
+                executable,
+                ["bind-key", "-n", "F1", .. PopupAction("help", keepOpen: true)]),
+            cancellationToken).ConfigureAwait(false);
+
         for (var index = 0; index < PsmuxLayoutPlanner.MaximumSessions; index++)
         {
             var shortcut = index == 9 ? "0" : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -258,6 +264,15 @@ public sealed class PsmuxClient(
         if (panes.Count is < 1 or > PsmuxLayoutPlanner.MaximumSessions)
         {
             throw new ArgumentOutOfRangeException(nameof(panes), "Flyt supports one to ten pane styles.");
+        }
+
+        foreach (var pane in panes)
+        {
+            await ApplyPaneRoleStyleAsync(
+                sessionName,
+                pane.PaneId,
+                pane.Session,
+                cancellationToken).ConfigureAwait(false);
         }
 
         // psmux 3.4's attached-client renderer only expands pane_index and
@@ -305,14 +320,16 @@ public sealed class PsmuxClient(
         var borderColor = !_presentation.ColorEnabled || _presentation.HighContrast
             ? "white"
             : DeskPalette.NormalizeColor(activeRoleColor);
+        var prefixHint = _presentation.UnicodeEnabled ? "Ctrl+b→" : "Ctrl+b > ";
         var options = new[]
         {
             ("status-left", _presentation.ColorEnabled && !_presentation.HighContrast
                 ? $"#[fg=cyan,bold] FLYT #[default] · {PresentationText(workspaceLabel)} "
                 : $"#[bold] FLYT #[default] | {PresentationText(workspaceLabel)} "),
             ("status-right", $" {PresentationText(summary)} {(_presentation.UnicodeEnabled ? "·" : "|")} "
-                + $"n add {(_presentation.UnicodeEnabled ? "·" : "|")} x close "
-                + $"{(_presentation.UnicodeEnabled ? "·" : "|")} ? help "
+                + $"{prefixHint}n add {(_presentation.UnicodeEnabled ? "·" : "|")} x close "
+                + $"{(_presentation.UnicodeEnabled ? "·" : "|")} O menu "
+                + $"{(_presentation.UnicodeEnabled ? "·" : "|")} F1 keys "
                 + $"{(_presentation.UnicodeEnabled ? "·" : "|")} %H:%M "),
             ("pane-active-border-style", _presentation.ColorEnabled ? $"fg={borderColor},bold" : "bold"),
         };
@@ -352,6 +369,11 @@ public sealed class PsmuxClient(
         DeskPaneStatus status,
         CancellationToken cancellationToken = default)
     {
+        await ApplyPaneRoleStyleAsync(
+            sessionName,
+            paneId,
+            session,
+            cancellationToken).ConfigureAwait(false);
         await RunRequiredAsync(
             PsmuxLayoutPlanner.TitleCommand(
                 executable,
@@ -463,6 +485,11 @@ public sealed class PsmuxClient(
         AgentSessionSpec session,
         CancellationToken cancellationToken)
     {
+        await ApplyPaneRoleStyleAsync(
+            sessionName,
+            paneId,
+            session,
+            cancellationToken).ConfigureAwait(false);
         await RunRequiredAsync(
             PsmuxLayoutPlanner.TitleCommand(
                 executable,
@@ -474,6 +501,22 @@ public sealed class PsmuxClient(
                 executable,
                 PaneTarget(sessionName, paneId),
                 session.LaunchCommand),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ApplyPaneRoleStyleAsync(
+        string sessionName,
+        string paneId,
+        AgentSessionSpec session,
+        CancellationToken cancellationToken)
+    {
+        var style = !_presentation.ColorEnabled || _presentation.HighContrast
+            ? "bg=default"
+            : $"bg={DeskPalette.TintForRole(session.Role)}";
+        await RunRequiredAsync(
+            new CommandInvocation(
+                executable,
+                ["select-pane", "-t", PaneTarget(sessionName, paneId), "-P", style]),
             cancellationToken).ConfigureAwait(false);
     }
 

@@ -192,7 +192,8 @@ internal static partial class Program
             }
 
             var confirmed = AnsiConsole.Confirm(
-                $"Delete Desk [yellow]{Markup.Escape(name)}[/] and its panes, events, receipts, and work items?",
+                $"Delete Desk [yellow]{Markup.Escape(name)}[/] and its panes, events, receipts, work items, "
+                + "and Flyt provider-resume links? Provider-owned conversation history is not deleted.",
                 defaultValue: false);
             if (!confirmed)
             {
@@ -211,7 +212,7 @@ internal static partial class Program
         AnsiConsole.MarkupLine(
             $"[grey]Removed {result.PanesDeleted} pane(s), {result.EventsDeleted} event(s), "
             + $"{result.FailureReceiptsDeleted} receipt(s), and {result.WorkItemsDeleted} work item(s). "
-            + "Missions and templates were preserved.[/]");
+            + "Flyt provider-resume links were removed; provider-owned history, Missions, and templates were preserved.[/]");
         return 0;
     }
 
@@ -256,7 +257,8 @@ internal static partial class Program
             AnsiConsole.MarkupLine(
                 $"[red bold]Permanent deletion:[/] {desks.Count} Desk(s), their panes, events, receipts, and work items. "
                 + $"{desks.Count(desk => runningSessions.Contains(desk.SessionName))} running session(s) will be stopped. "
-                + "Missions and templates are preserved.");
+                + "Flyt provider-resume links will be removed. Provider-owned conversation history, Missions, and "
+                + "templates are preserved.");
             if (!AnsiConsole.Confirm("Delete every registered Desk?", defaultValue: false))
             {
                 AnsiConsole.MarkupLine("[yellow]Deletion cancelled.[/]");
@@ -293,7 +295,7 @@ internal static partial class Program
         AnsiConsole.MarkupLine($"[green]All {desks.Count} Desk(s) deleted.[/]");
         AnsiConsole.MarkupLine(
             $"[grey]Removed {panes} pane(s), {events} event(s), {receipts} receipt(s), and {workItems} work item(s). "
-            + "Missions and templates were preserved.[/]");
+            + "Flyt provider-resume links were removed; provider-owned history, Missions, and templates were preserved.[/]");
         return 0;
     }
 

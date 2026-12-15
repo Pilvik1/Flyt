@@ -566,6 +566,7 @@ internal static partial class Program
             .AddColumn("Keys")
             .AddColumn("Action");
         table.AddRow("Alt+1 … Alt+0", "Jump to panes 1-10");
+        table.AddRow("F1", "Open this shortcut sheet without the prefix");
         table.AddRow("Ctrl+b, A", "Focus the next pane needing attention");
         table.AddRow("Ctrl+b, n", "Add a pane to this Desk");
         table.AddRow("Ctrl+b, x", "Close the active pane after confirmation");
@@ -577,6 +578,7 @@ internal static partial class Program
         table.AddRow("Ctrl+b, L", "Show recent output");
         table.AddRow("Ctrl+b, Z", "Zoom or restore the active pane");
         table.AddRow("Ctrl+b, d", "Detach without stopping the Desk");
+        table.Caption("[grey]Prefix keys are sequential: press Ctrl+b, release, then press the action key.[/]");
         AnsiConsole.Write(table);
     }
 
