@@ -131,12 +131,12 @@ internal static partial class Program
         var workspaceLabel = await GetWorkspaceLabelAsync(desk, cancellationToken).ConfigureAwait(false);
         if (HasFlag(args, "--no-attach"))
         {
-            var snapshot = await DeskRuntime.ReconcileAsync(
+            var readySnapshot = await DeskRuntime.ReconcileAsync(
                 psmux, store, applyStyles: true, captureFailures: true, cancellationToken).ConfigureAwait(false);
             var dispatch = await DeskQueueDispatcher.DispatchAsync(
-                psmux, store, snapshot, name, cancellationToken).ConfigureAwait(false);
+                psmux, store, readySnapshot, name, cancellationToken).ConfigureAwait(false);
             await UpdateIntegratedChromeAsync(
-                psmux, snapshot, dispatch, name, workspaceLabel, cancellationToken).ConfigureAwait(false);
+                psmux, readySnapshot, dispatch, name, workspaceLabel, cancellationToken).ConfigureAwait(false);
             AnsiConsole.MarkupLine($"[green]Desk cockpit ready:[/] {Markup.Escape(name)}");
             return 0;
         }

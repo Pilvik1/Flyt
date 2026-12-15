@@ -53,7 +53,8 @@ internal static partial class Program
                 Markup.Escape(desk.SessionName),
                 Markup.Escape(desk.Status.ToString()),
                 desk.Panes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Markup.Escape(desk.LastOpenedAt?.ToLocalTime().ToString("g") ?? "never"),
+                Markup.Escape(desk.LastOpenedAt?.ToLocalTime().ToString(
+                    "g", System.Globalization.CultureInfo.CurrentCulture) ?? "never"),
                 Markup.Escape(desk.WorkspacePath));
         }
 
