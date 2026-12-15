@@ -12,7 +12,7 @@ internal static partial class Program
 {
     private static async Task<int> RunDeskAsync(string[] args, CancellationToken cancellationToken)
     {
-        if (args.Length == 0 || IsHelp(args[0]))
+        if (args.Length > 0 && IsHelp(args[0]))
         {
             PrintDeskHelp();
             return 0;
@@ -20,12 +20,26 @@ internal static partial class Program
 
         var psmux = new PsmuxClient(CommandExecutor, presentation: PsmuxPresentationProfile.FromEnvironment());
         var store = CreateStateStore();
-        await store.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        var migrationBackup = await store.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        if (migrationBackup is not null)
+        {
+            Console.Error.WriteLine($"State backup created before v0.6 migration: {migrationBackup}");
+        }
         var providers = ProviderRegistry.CreateDefault();
+        if (args.Length == 0)
+        {
+            return await ManageDesksAsync(psmux, store, providers, cancellationToken).ConfigureAwait(false);
+        }
+
         return args[0].ToLowerInvariant() switch
         {
+            "list" => await ListDesksAsync(store, args[1..], cancellationToken).ConfigureAwait(false),
+            "new" => await NewDeskAsync(psmux, store, providers, args[1..], cancellationToken).ConfigureAwait(false),
             "start" => await StartDeskAsync(psmux, store, providers, args[1..], cancellationToken).ConfigureAwait(false),
             "open" => await OpenDeskAsync(psmux, store, providers, args[1..], cancellationToken).ConfigureAwait(false),
+            "switch" => await SwitchDeskAsync(psmux, store, args[1..], cancellationToken).ConfigureAwait(false),
+            "delete" or "forget" => await DeleteDeskAsync(psmux, store, args[1..], cancellationToken).ConfigureAwait(false),
+            "manage" => await ManageDesksAsync(psmux, store, providers, cancellationToken).ConfigureAwait(false),
             "action" => await RunDeskActionAsync(psmux, store, providers, args[1..], cancellationToken).ConfigureAwait(false),
             "status" => await ShowDeskStatusAsync(psmux, store, args[1..], cancellationToken).ConfigureAwait(false),
             "watch" => await WatchDeskAsync(psmux, store, args[1..], cancellationToken).ConfigureAwait(false),
@@ -84,6 +98,13 @@ internal static partial class Program
 
         var name = GetOption(args, "--name")
             ?? (template is null ? $"flyt-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}" : template.Name);
+        name = PsmuxLayoutPlanner.NormalizeSessionName(name);
+        if (await store.GetDeskAsync(name, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            throw new InvalidOperationException(
+                $"Desk '{name}' already exists. Open it, reconfigure it explicitly, or delete it before creating another Desk with that name.");
+        }
+
         var dryRun = HasFlag(args, "--dry-run");
 
         if (dryRun)
@@ -375,12 +396,19 @@ internal static partial class Program
         string[] args,
         CancellationToken cancellationToken)
     {
-        var name = RequireOption(args, "--name");
-        await psmux.StopAsync(name, cancellationToken).ConfigureAwait(false);
+        var name = PsmuxLayoutPlanner.NormalizeSessionName(RequireOption(args, "--name"));
         var registered = await store.GetDeskAsync(
-            PsmuxLayoutPlanner.NormalizeSessionName(name),
-            cancellationToken).ConfigureAwait(false);
-        if (registered is not null)
+            name,
+            cancellationToken).ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Desk '{name}' is not registered.");
+        var sessions = await psmux.ListSessionsAsync(cancellationToken).ConfigureAwait(false);
+        var wasRunning = sessions.Contains(name, StringComparer.OrdinalIgnoreCase);
+        if (wasRunning)
+        {
+            await psmux.StopAsync(name, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (registered.Status != DeskStatus.Stopped || wasRunning)
         {
             await store.UpdateDeskRuntimeAsync(
                 registered.SessionName,
@@ -389,7 +417,9 @@ internal static partial class Program
                 cancellationToken).ConfigureAwait(false);
         }
 
-        AnsiConsole.MarkupLine($"[green]Desk stopped:[/] {Markup.Escape(name)}");
+        AnsiConsole.MarkupLine(wasRunning
+            ? $"[green]Desk stopped:[/] {Markup.Escape(name)}"
+            : $"[green]Desk already stopped:[/] {Markup.Escape(name)}");
         return 0;
     }
 }

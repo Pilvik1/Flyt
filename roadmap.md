@@ -35,7 +35,11 @@
 - [x] Resource-gated queue, searchable history, Desk reopen, and Windows toast path.
 - [x] Real ten-pane psmux shell lifecycle in Windows CI.
 - [x] Concurrent named Desks with active-session controls and dynamic pane management.
+- [x] Deterministic Desk lifecycle management with list/new/open/switch/stop/delete.
+- [x] Transactional Desk deletion and stable last-opened selection.
+- [x] Separate Windows Terminal window launch and interactive Desk manager.
 - [ ] Prove restart re-adoption on the target Windows host.
+- [ ] Prove the v0.6 lifecycle acceptance script on the target Windows host.
 
 ## Phase 3 — Mission foundation
 

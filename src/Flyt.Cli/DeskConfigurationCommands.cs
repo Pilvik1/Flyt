@@ -90,16 +90,62 @@ internal static partial class Program
                          || (interactive && AnsiConsole.Confirm("Open this Desk now?", defaultValue: true));
         if (!shouldOpen)
         {
-            AnsiConsole.MarkupLine("Open it with: [aqua]flyt desk open --path . --template default[/]");
+            AnsiConsole.MarkupLine("Create it with: [aqua]flyt desk new --path . --name NAME --template default[/]");
             return 0;
         }
 
-        return await OpenDeskAsync(
-            psmux,
-            store,
-            providers,
-            ["--path", workspace, "--template", written],
-            cancellationToken).ConfigureAwait(false);
+        var normalizedName = PsmuxLayoutPlanner.NormalizeSessionName(template.Name);
+        var registered = await store.GetDeskAsync(normalizedName, cancellationToken).ConfigureAwait(false);
+        if (registered is not null)
+        {
+            var replace = HasFlag(args, "--replace");
+            if (!replace && interactive)
+            {
+                replace = AnsiConsole.Confirm(
+                    $"Desk [yellow]{Markup.Escape(normalizedName)}[/] already exists. Stop and replace its persisted panes?",
+                    defaultValue: false);
+            }
+
+            if (!replace)
+            {
+                throw new InvalidOperationException(
+                    $"Desk '{normalizedName}' already exists. Choose another name or pass --replace explicitly.");
+            }
+            if (Console.IsInputRedirected && !HasFlag(args, "--yes"))
+            {
+                throw new InvalidOperationException("Non-interactive replacement requires --replace --yes.");
+            }
+
+            var replacementBackup = await store.CreateBackupAsync(
+                "pre-desk-replace", cancellationToken).ConfigureAwait(false);
+            Console.Error.WriteLine($"State backup created before Desk replacement: {replacementBackup}");
+            var sessions = await psmux.ListSessionsAsync(cancellationToken).ConfigureAwait(false);
+            if (sessions.Contains(normalizedName, StringComparer.OrdinalIgnoreCase))
+            {
+                await psmux.StopAsync(normalizedName, cancellationToken).ConfigureAwait(false);
+            }
+
+            await store.DeleteDeskAsync(normalizedName, cancellationToken).ConfigureAwait(false);
+            AnsiConsole.MarkupLine(
+                $"[yellow]Replaced persisted Desk:[/] {Markup.Escape(normalizedName)} "
+                + "[grey](provider session IDs were cleared by explicit replacement)[/]");
+        }
+
+        try
+        {
+            return await NewDeskAsync(
+                psmux,
+                store,
+                providers,
+                ["--path", workspace, "--name", normalizedName, "--template", written],
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (registered is not null && exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"Desk replacement failed after the old Desk was removed. Restore the state backup reported above, then retry. {exception.Message}",
+                exception);
+        }
     }
 
     internal static IReadOnlyList<AgentProvider> ParseConfiguredProviders(string value)

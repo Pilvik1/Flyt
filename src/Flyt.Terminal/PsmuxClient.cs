@@ -441,6 +441,20 @@ public sealed class PsmuxClient(
                 ["attach-session", "-t", PsmuxLayoutPlanner.NormalizeSessionName(sessionName)]),
             cancellationToken);
 
+    public async Task SwitchClientAsync(
+        string sessionName,
+        CancellationToken cancellationToken = default)
+    {
+        await RunRequiredAsync(
+            new CommandInvocation(
+                executable,
+                ["switch-client", "-t", PsmuxLayoutPlanner.NormalizeSessionName(sessionName)]),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public static bool IsAttachedClient() =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TMUX"));
+
     public async Task StopAsync(string sessionName, CancellationToken cancellationToken = default)
     {
         await RunRequiredAsync(

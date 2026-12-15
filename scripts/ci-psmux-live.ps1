@@ -179,6 +179,12 @@ try {
     if ($unhealthy.Count -gt 0) {
         throw "Live psmux proof found unhealthy panes: $($unhealthy.name -join ', ')."
     }
+    $listBeforeStatus = @((Invoke-LiveFlyt desk list --json | ConvertFrom-Json).registered | ForEach-Object sessionName)
+    Invoke-LiveFlyt desk status --json | Out-Null
+    $listAfterStatus = @((Invoke-LiveFlyt desk list --json | ConvertFrom-Json).registered | ForEach-Object sessionName)
+    if (($listBeforeStatus -join "`n") -ne ($listAfterStatus -join "`n")) {
+        throw 'Read-only status changed Desk selection order.'
+    }
     $expectedColors = @{ planner = 'cyan'; builder = 'blue'; reviewer = 'magenta'; verifier = 'green' }
     foreach ($role in $expectedColors.Keys) {
         $pane = @($desk[0].panes | Where-Object role -eq $role)
@@ -277,6 +283,18 @@ try {
     if ($recoveredActiveTitle -notmatch '^1\|reviewer · 🟣 REVIEWER') {
         throw "Unexpected-loss recovery did not restore focus: $recoveredActiveTitle"
     }
+
+    Invoke-LiveFlyt desk stop --name $ConcurrentDeskName | Write-Host
+    Invoke-LiveFlyt desk stop --name $ConcurrentDeskName | Write-Host
+    Invoke-LiveFlyt desk delete --name $ConcurrentDeskName --yes | Write-Host
+    $afterDelete = @((Invoke-LiveFlyt desk list --json | ConvertFrom-Json).registered | ForEach-Object sessionName)
+    if ($ConcurrentDeskName -in $afterDelete) {
+        throw 'Deleted Desk remained in the registry.'
+    }
+    Invoke-LiveFlyt desk new `
+        --name $ConcurrentDeskName `
+        --path $WorkspacePath `
+        --sessions 'shell:ops' | Write-Host
 }
 finally {
     try {
@@ -293,4 +311,4 @@ finally {
     }
 }
 
-Write-Host 'Live Windows psmux proof passed: concurrent named Desks, dynamic pane controls, ten panes across multiple repositories, re-adoption, send, queue, handoffs, history, stop/reopen, and unexpected-loss recovery.'
+Write-Host 'Live Windows psmux proof passed: concurrent named Desks, stable listing, idempotent stop, transactional delete/recreate, dynamic pane controls, ten panes across multiple repositories, re-adoption, send, queue, handoffs, history, stop/reopen, and unexpected-loss recovery.'

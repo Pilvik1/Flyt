@@ -18,7 +18,7 @@ Use `--panes`, `--providers`, and pipe-delimited `--working-directories` for a
 repeatable non-interactive configuration. The provider list accepts `claude`,
 `codex`, `opencode`, and `shell`.
 
-Launch it with `flyt desk start --template default`. A pane can define its
+Create it with `flyt desk new --name NAME --template default`. A pane can define its
 provider, stable name, role, task, working directory, command, colour, tags, and
 provider session ID. Relative working directories resolve from the workspace.
 Global named templates can be stored under the Flyt state directory in
@@ -48,11 +48,12 @@ steps or replace deterministic verification.
 
 ## Cockpit and filtering
 
-`flyt desk open --template default` is the primary entry point. It starts or
+`flyt desk open --path .` is the primary entry point for an existing Desk. It
 reopens the selected Desk, restores the most recently focused pane, applies the
 adaptive layout, runs state reconciliation and queue dispatch while attached,
-and enters the interactive psmux grid. With no name or template it opens the most
-recent Desk for the current workspace, or creates a default Desk when none exists.
+and enters the interactive psmux grid. With no name it opens the only Desk for the
+current workspace or shows a picker when several exist. Creation is always explicit
+through `desk new` or the guided configurator.
 
 The integrated grid uses:
 

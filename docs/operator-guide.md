@@ -73,11 +73,12 @@ five-pane JSON template and edit it by hand.
 ### 3. Open the cockpit
 
 ```powershell
-flyt desk open --path . --template default
+flyt desk open --path .
 ```
 
-`desk open` starts or restores the Desk, reconciles state, dispatches eligible
-queued work, restores focus, and attaches to the psmux grid.
+`desk open` restores an existing Desk, reconciles state, dispatches eligible queued
+work, restores focus, and attaches to the psmux grid. Use `desk new` when creating
+from a hand-edited template.
 
 ### 4. Prove the real Windows host
 
@@ -108,11 +109,16 @@ and OpenAI documents [`codex resume`](https://developers.openai.com/fr-FR/docs/p
 
 ## Daily workflow
 
-### Enter the most recent Desk
+### Open or manage Desks
 
 ```powershell
 flyt desk open
 ```
+
+Flyt opens the only Desk matching the current workspace. If multiple Desks match,
+the interactive CLI shows a picker; redirected/non-interactive use must specify
+`--name`. The default order is based on the last successful open, not status polling
+or reconciliation.
 
 Or select it explicitly:
 
@@ -122,17 +128,36 @@ flyt desk open --name full-review
 
 ### Run concurrent named Desks
 
-Use a distinct name and terminal tab or window for each cockpit:
+Use a distinct name for each cockpit. Open another Desk in a separate Windows
+Terminal window with `--window`:
 
 ```powershell
 # Thesis terminal
 flyt desk configure --path C:/src/thesis --name thesis --open
 
-# Work terminal
-flyt desk configure --path C:/src/volve --name volve-work --open
+# Work Desk
+flyt desk configure --path C:/src/volve --name volve-work
+flyt desk open --name volve-work --window
 
 flyt desk status
 ```
+
+Use `flyt desk` for the interactive lifecycle manager or the explicit automation
+surface:
+
+```powershell
+flyt desk list
+flyt desk new --path C:/src/other --name other --sessions shell:ops
+flyt desk switch --name thesis
+flyt desk stop --name other
+flyt desk reopen --name other
+flyt desk delete --name other --stop --yes
+```
+
+`stop` is idempotent and keeps persisted state. `delete` is a separate transactional
+operation and never removes Missions or saved templates. Replacing an existing Desk
+configuration requires explicit `configure --replace`; non-interactive replacement
+also requires `--yes`.
 
 Both psmux sessions continue running independently. Flyt resolves cockpit bindings
 against the active session and qualifies pane IDs with their owning Desk, so opening

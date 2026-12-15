@@ -64,8 +64,8 @@ internal static partial class Program
         if (home.Desk is null)
         {
             return new Markup(
-                "[bold]READY TO OPEN[/]\n"
-                + "  [aqua]flyt desk open --path . --template default[/]  Start this repository's cockpit");
+                "[bold]READY TO CREATE[/]\n"
+                + "  [aqua]flyt desk new --path . --name NAME --template default[/]  Create this repository's cockpit");
         }
 
         var desk = home.Desk;

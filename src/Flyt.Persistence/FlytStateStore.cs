@@ -8,6 +8,7 @@ namespace Flyt.Persistence;
 public sealed class FlytStateStore
 {
     private readonly string _connectionString;
+    private readonly string _databasePath;
 
     public FlytStateStore(string databasePath)
     {
@@ -15,6 +16,7 @@ public sealed class FlytStateStore
 
         var fullPath = Path.GetFullPath(databasePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        _databasePath = fullPath;
 
         _connectionString = new SqliteConnectionStringBuilder
         {
@@ -24,12 +26,19 @@ public sealed class FlytStateStore
         }.ToString();
     }
 
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public async Task<string?> InitializeAsync(CancellationToken cancellationToken = default)
     {
+        var databaseExisted = File.Exists(_databasePath);
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteAsync(connection, "PRAGMA journal_mode = WAL;", cancellationToken).ConfigureAwait(false);
 
         var version = await GetSchemaVersionAsync(connection, cancellationToken).ConfigureAwait(false);
+        string? migrationBackupPath = null;
+        if (databaseExisted && version < 12)
+        {
+            migrationBackupPath = await CreateMigrationBackupAsync(connection, cancellationToken)
+                .ConfigureAwait(false);
+        }
         if (version < 1)
         {
             await ApplyMigrationAsync(
@@ -391,6 +400,24 @@ public sealed class FlytStateStore
                 """,
                 cancellationToken).ConfigureAwait(false);
         }
+
+        if (version < 12)
+        {
+            await ApplyMigrationAsync(
+                connection,
+                12,
+                """
+                ALTER TABLE desks ADD COLUMN last_opened_at TEXT NULL;
+                UPDATE desks
+                SET last_opened_at = updated_at
+                WHERE last_opened_at IS NULL;
+                CREATE INDEX ix_desks_last_opened
+                    ON desks(last_opened_at DESC, session_name COLLATE NOCASE);
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return migrationBackupPath;
     }
 
     public async Task CreateMissionAsync(
@@ -1365,6 +1392,7 @@ public sealed class FlytStateStore
             Id = deskId,
             CreatedAt = existing?.CreatedAt ?? desk.CreatedAt,
             UpdatedAt = timestamp,
+            LastOpenedAt = existing?.LastOpenedAt ?? desk.LastOpenedAt,
             Panes = desk.Panes.Select(pane => pane with
             {
                 DeskId = deskId,
@@ -1381,12 +1409,12 @@ public sealed class FlytStateStore
                     id, session_name, workspace_path, template_name, tags_json,
                     max_concurrent_expensive_tasks, memory_warning_megabytes,
                     status, created_at, updated_at, last_reconciled_at,
-                    layout_name, focused_pane_name
+                    layout_name, focused_pane_name, last_opened_at
                 ) VALUES (
                     $id, $sessionName, $workspacePath, $templateName, $tagsJson,
                     $maxConcurrentExpensiveTasks, $memoryWarningMegabytes,
                     $status, $createdAt, $updatedAt, $lastReconciledAt,
-                    $layoutName, $focusedPaneName
+                    $layoutName, $focusedPaneName, $lastOpenedAt
                 )
                 ON CONFLICT(session_name) DO UPDATE SET
                     workspace_path = excluded.workspace_path,
@@ -1616,9 +1644,11 @@ public sealed class FlytStateStore
             SELECT id, session_name, workspace_path, template_name, tags_json,
                    max_concurrent_expensive_tasks, memory_warning_megabytes,
                    status, created_at, updated_at, last_reconciled_at,
-                   layout_name, focused_pane_name
+                   layout_name, focused_pane_name, last_opened_at
             FROM desks
-            ORDER BY updated_at DESC;
+            ORDER BY CASE WHEN last_opened_at IS NULL THEN 1 ELSE 0 END,
+                     last_opened_at DESC,
+                     session_name COLLATE NOCASE;
             """;
 
         var rows = new List<Desk>();
@@ -1682,13 +1712,11 @@ public sealed class FlytStateStore
                 UPDATE desks
                 SET status = $status,
                     focused_pane_name = COALESCE($focusedPaneName, focused_pane_name),
-                    updated_at = $updatedAt,
                     last_reconciled_at = $reconciledAt
                 WHERE id = $id;
                 """;
             updateDesk.Parameters.AddWithValue("$status", status.ToString());
             updateDesk.Parameters.AddWithValue("$focusedPaneName", focusedPaneName ?? (object)DBNull.Value);
-            updateDesk.Parameters.AddWithValue("$updatedAt", FormatDate(timestamp));
             updateDesk.Parameters.AddWithValue("$reconciledAt", FormatDate(timestamp));
             updateDesk.Parameters.AddWithValue("$id", desk.Id.ToString("D"));
             await updateDesk.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -1792,6 +1820,83 @@ public sealed class FlytStateStore
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return await GetDeskAsync(sessionName, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Desk disappeared after reconciliation.");
+    }
+
+    public async Task<Desk> MarkDeskOpenedAsync(
+        string sessionName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionName);
+        var timestamp = DateTimeOffset.UtcNow;
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE desks
+            SET last_opened_at = $lastOpenedAt
+            WHERE session_name = $sessionName;
+            """;
+        command.Parameters.AddWithValue("$lastOpenedAt", FormatDate(timestamp));
+        command.Parameters.AddWithValue("$sessionName", sessionName);
+        if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
+        {
+            throw new KeyNotFoundException($"Desk '{sessionName}' was not found in the Flyt registry.");
+        }
+
+        return await GetDeskAsync(sessionName, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Desk disappeared after recording open time.");
+    }
+
+    public async Task<DeskDeletionResult> DeleteDeskAsync(
+        string sessionName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionName);
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var sqliteTransaction = (SqliteTransaction)transaction;
+        var desk = await GetDeskAsync(connection, sqliteTransaction, sessionName, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Desk '{sessionName}' was not found in the Flyt registry.");
+
+        async Task<int> DeleteRowsAsync(string table)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = sqliteTransaction;
+            command.CommandText = $"DELETE FROM {table} WHERE desk_id = $deskId;";
+            command.Parameters.AddWithValue("$deskId", desk.Id.ToString("D"));
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var workItems = await DeleteRowsAsync("desk_work_items").ConfigureAwait(false);
+        var receipts = await DeleteRowsAsync("desk_failure_receipts").ConfigureAwait(false);
+        var events = await DeleteRowsAsync("desk_events").ConfigureAwait(false);
+        var panes = await DeleteRowsAsync("desk_panes").ConfigureAwait(false);
+
+        await using (var deleteDesk = connection.CreateCommand())
+        {
+            deleteDesk.Transaction = sqliteTransaction;
+            deleteDesk.CommandText = "DELETE FROM desks WHERE id = $id;";
+            deleteDesk.Parameters.AddWithValue("$id", desk.Id.ToString("D"));
+            if (await deleteDesk.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
+            {
+                throw new InvalidOperationException($"Desk '{desk.SessionName}' changed concurrently.");
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new DeskDeletionResult(desk.SessionName, workItems, receipts, events, panes);
+    }
+
+    public async Task<string> CreateBackupAsync(
+        string label,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        var safeLabel = new string(label.Select(character => char.IsLetterOrDigit(character) || character == '-'
+            ? character
+            : '-').ToArray());
+        await using var source = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await CreateBackupAsync(source, safeLabel, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task AddFailureReceiptAsync(
@@ -2186,6 +2291,28 @@ public sealed class FlytStateStore
         return connection;
     }
 
+    private async Task<string> CreateMigrationBackupAsync(
+        SqliteConnection source,
+        CancellationToken cancellationToken) =>
+        await CreateBackupAsync(source, "pre-v12", cancellationToken).ConfigureAwait(false);
+
+    private async Task<string> CreateBackupAsync(
+        SqliteConnection source,
+        string label,
+        CancellationToken cancellationToken)
+    {
+        var backupPath = $"{_databasePath}.{label}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmssfff}.bak";
+        var backupConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = backupPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+        }.ToString();
+        await using var destination = new SqliteConnection(backupConnectionString);
+        await destination.OpenAsync(cancellationToken).ConfigureAwait(false);
+        source.BackupDatabase(destination);
+        return backupPath;
+    }
+
     private static async Task<MissionConfiguration?> GetMissionConfigurationAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -2388,7 +2515,7 @@ public sealed class FlytStateStore
             SELECT id, session_name, workspace_path, template_name, tags_json,
                    max_concurrent_expensive_tasks, memory_warning_megabytes,
                    status, created_at, updated_at, last_reconciled_at,
-                   layout_name, focused_pane_name
+                   layout_name, focused_pane_name, last_opened_at
             FROM desks
             WHERE session_name = $sessionName;
             """;
@@ -2566,6 +2693,9 @@ public sealed class FlytStateStore
             desk.LastReconciledAt is null ? DBNull.Value : FormatDate(desk.LastReconciledAt.Value));
         command.Parameters.AddWithValue("$layoutName", desk.LayoutName);
         command.Parameters.AddWithValue("$focusedPaneName", desk.FocusedPaneName ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$lastOpenedAt",
+            desk.LastOpenedAt is null ? DBNull.Value : FormatDate(desk.LastOpenedAt.Value));
     }
 
     private static Desk ReadDesk(SqliteDataReader reader, IReadOnlyList<DeskPane> panes) => new(
@@ -2582,7 +2712,8 @@ public sealed class FlytStateStore
         ParseDate(reader.GetString(9)),
         reader.IsDBNull(10) ? null : ParseDate(reader.GetString(10)),
         reader.GetString(11),
-        reader.IsDBNull(12) ? null : reader.GetString(12));
+        reader.IsDBNull(12) ? null : reader.GetString(12),
+        reader.IsDBNull(13) ? null : ParseDate(reader.GetString(13)));
 
     private static async Task<Mission> TransitionMissionAsync(
         SqliteConnection connection,
