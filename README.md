@@ -88,11 +88,13 @@ The guided flow asks for:
 2. **1–10 panes**;
 3. Claude, Codex, OpenCode, or Shell for each pane;
 4. the repository/working directory for each pane;
-5. role and task labels; and
+5. a standard role (planner, builder, researcher, reviewer, verifier, generalist, or ops) and task label; and
 6. whether to open immediately.
 
 Paths accept `.`, `..`, `~`, an absolute path, or a recent-repository number. Flyt
-previews the complete pane-to-repository map before saving `.flyt/desk.json`.
+previews the complete pane-to-repository map before saving `.flyt/desk.json`. Choosing
+to open now attaches the exact Desk just created; use `--no-attach` with `desk new`
+when a detached start is intentional.
 
 Scripted configuration works too:
 
@@ -121,9 +123,10 @@ flyt desk configure --path . --name product-review --panes 4 `
 | `Ctrl+b`, `?` | Show the Flyt shortcut sheet |
 
 Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
-action key. Do not hold `Ctrl` while pressing `n`. These Flyt bindings require v0.6+
-and are refreshed whenever a Desk is opened. If a terminal still intercepts a key,
-use `Ctrl+b`, then `O`, or the explicit CLI command.
+action key. Do not hold `Ctrl` while pressing `n`. Update to v0.6.2+ before relying
+on the context-aware action popups; v0.6.0-v0.6.1 could pass unresolved pane
+placeholders to them. Bindings are refreshed whenever a Desk is opened. If a
+terminal still intercepts a key, use the explicit CLI command.
 
 Useful commands:
 
@@ -136,6 +139,7 @@ flyt desk switch --name product-review
 flyt desk stop --name product-review
 flyt desk stop --all                 # From a normal PowerShell window
 flyt desk delete --name product-review --stop
+flyt desk delete --all               # Double-confirmed permanent cleanup
 flyt desk status
 flyt desk add-pane --name product-review --provider codex --pane reviewer-2
 flyt desk remove-pane --name product-review --pane reviewer-2
@@ -148,6 +152,8 @@ flyt desk history --name product-review --search failure
 `Ctrl+b`, then `d` detaches while leaving the Desk running. `flyt desk stop` ends
 the psmux session but retains the Desk for reopening. `flyt desk stop --all` asks
 once before ending every registered Desk; use `--yes` for non-interactive scripts.
+`flyt desk delete --all` permanently removes every registered Desk after a yes/no
+confirmation and an exact `DELETE ALL` phrase; Missions and templates are preserved.
 
 The complete walkthrough lives in the [operator guide](docs/operator-guide.md),
 with deeper cockpit behavior in [Desk cockpit](docs/desk-cockpit.md).

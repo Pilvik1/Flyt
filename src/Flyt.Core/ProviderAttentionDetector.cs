@@ -12,6 +12,11 @@ public static class ProviderAttentionDetector
         "permission required",
         "allow this command",
         "approve this action",
+        "is this a project you created or one you trust",
+        "yes, i trust this folder",
+        "update available",
+        "enter to continue",
+        "enter to confirm",
         "[y/n]",
         "(y/n)",
     ];

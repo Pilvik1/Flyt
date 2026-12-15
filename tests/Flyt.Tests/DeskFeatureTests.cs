@@ -7,6 +7,19 @@ namespace Flyt.Tests;
 public sealed class DeskFeatureTests
 {
     [Fact]
+    public void RoleChoices_PrioritizeDefaultAndExposeStandardRoles()
+    {
+        var roles = Program.RoleChoices("reviewer");
+
+        Assert.Equal("reviewer", roles[0]);
+        Assert.Contains("planner", roles);
+        Assert.Contains("builder", roles);
+        Assert.Contains("generalist", roles);
+        Assert.Contains("verifier", roles);
+        Assert.Equal(roles.Count, roles.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
     public void UniquePaneName_AppendsFirstAvailableNumericSuffix()
     {
         var now = DateTimeOffset.UtcNow;
@@ -91,6 +104,8 @@ public sealed class DeskFeatureTests
     [Theory]
     [InlineData("Do you want to proceed? [y/n]", DeskPaneStatus.NeedsInput)]
     [InlineData("Permission required: allow this command", DeskPaneStatus.NeedsInput)]
+    [InlineData("Is this a project you created or one you trust?\nYes, I trust this folder", DeskPaneStatus.NeedsInput)]
+    [InlineData("Update available · 0.174.0 → 0.177.4\nenter to continue · esc to skip", DeskPaneStatus.NeedsInput)]
     [InlineData("Working… esc to interrupt", DeskPaneStatus.Working)]
     public void AttentionDetector_RecognizesConservativeProviderSignals(
         string output,

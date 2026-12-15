@@ -153,6 +153,7 @@ flyt desk stop --name other
 flyt desk stop --all
 flyt desk reopen --name other
 flyt desk delete --name other --stop --yes
+flyt desk delete --all
 ```
 
 `stop` is idempotent and keeps persisted state. `delete` is a separate transactional
@@ -234,8 +235,9 @@ sends the artifact path to the destination pane.
 | `Ctrl+b`, then `d` | Detach without stopping the Desk |
 
 Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
-action key. Do not keep `Ctrl` held while pressing `n`. The Flyt pane-management
-bindings require v0.6+ and are re-applied when the Desk opens.
+action key. Do not keep `Ctrl` held while pressing `n`. Update to v0.6.2+ for the
+context-aware action popups; v0.6.0-v0.6.1 could pass unresolved pane placeholders.
+Flyt pane-management bindings are re-applied when the Desk opens.
 
 If a terminal consumes an `Alt` shortcut, use the action menu or `flyt desk focus`.
 

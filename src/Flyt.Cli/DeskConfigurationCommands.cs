@@ -64,7 +64,7 @@ internal static partial class Program
                     : Enumerable.Repeat(workspace, paneCount).ToArray());
         var templateName = GetOption(args, "--name")
             ?? (interactive
-                ? AnsiConsole.Ask("Desk name?", "full-review")
+                ? AnsiConsole.Ask("Desk name?", $"{new DirectoryInfo(workspace).Name}-desk")
                 : "configured-desk");
         var template = new DeskTemplate(templateName, panes, Tags: ["configured"]);
         template.Validate();
@@ -137,7 +137,7 @@ internal static partial class Program
                 psmux,
                 store,
                 providers,
-                ["--path", workspace, "--name", normalizedName, "--template", written],
+                ["--path", workspace, "--name", normalizedName, "--template", written, "--open"],
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (registered is not null && exception is not OperationCanceledException)
@@ -288,8 +288,8 @@ internal static partial class Program
                                            existing.Name,
                                            value,
                                            StringComparison.OrdinalIgnoreCase))));
-            var role = AnsiConsole.Ask("Role?", defaults.Role);
-            var task = AnsiConsole.Ask("Task label?", defaults.Task);
+            var role = PromptForRole(defaults.Role);
+            var task = AnsiConsole.Ask("Task label?", $"{role} workspace {index + 1}");
             var workingDirectory = configuredDirectories.Count > 0
                 ? configuredDirectories[index]
                 : PromptForWorkingDirectory(workspace, recentDirectories);
@@ -307,6 +307,36 @@ internal static partial class Program
         }
 
         return panes;
+    }
+
+    internal static IReadOnlyList<string> RoleChoices(string defaultRole)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(defaultRole);
+        return new[]
+            {
+                DeskPalette.NormalizeRole(defaultRole),
+                "planner",
+                "builder",
+                "researcher",
+                "reviewer",
+                "verifier",
+                "generalist",
+                "ops",
+            }
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string PromptForRole(string defaultRole)
+    {
+        const string customRole = "Custom role...";
+        var selected = AnsiConsole.Prompt(
+            new SelectionPrompt<string>()
+                .Title("Role?")
+                .AddChoices(RoleChoices(defaultRole).Concat(new[] { customRole })));
+        return selected == customRole
+            ? DeskPalette.NormalizeRole(AnsiConsole.Ask<string>("Custom role?"))
+            : selected;
     }
 
     private static string PromptForWorkingDirectory(
@@ -382,7 +412,7 @@ internal static partial class Program
                 (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Markup.Escape(pane.Provider.ToString()),
                 Markup.Escape(pane.Name),
-                Markup.Escape(pane.Role),
+                $"[{DeskPalette.ForRole(pane.Role)}]{Markup.Escape(pane.Role)}[/]",
                 Markup.Escape(pane.Task),
                 Markup.Escape(pane.WorkingDirectory ?? "."));
         }

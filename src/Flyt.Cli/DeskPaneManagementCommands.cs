@@ -57,9 +57,9 @@ internal static partial class Program
         }
 
         var role = GetOption(args, "--role")
-            ?? (interactive ? AnsiConsole.Ask("Role?", defaults.Role) : defaults.Role);
+            ?? (interactive ? PromptForRole(defaults.Role) : defaults.Role);
         var task = GetOption(args, "--task")
-            ?? (interactive ? AnsiConsole.Ask("Task label?", defaults.Task) : defaults.Task);
+            ?? (interactive ? AnsiConsole.Ask("Task label?", $"{role} workspace {desk.Panes.Count + 1}") : defaults.Task);
         var workingDirectoryValue = GetOption(args, "--path")
             ?? (interactive ? AnsiConsole.Ask("Working directory?", desk.WorkspacePath) : desk.WorkspacePath);
         var workingDirectory = ResolveWorkingDirectory(workingDirectoryValue, desk.WorkspacePath, []);

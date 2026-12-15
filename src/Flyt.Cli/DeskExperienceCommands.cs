@@ -280,14 +280,14 @@ internal static partial class Program
             .Sum(value => value!.Value);
         var memory = memoryBytes == 0 ? "RAM -" : $"RAM {memoryBytes / 1024d / 1024d / 1024d:N1} GB";
         var summary = $"{desk.Panes.Count} agents · {working} working · {waiting} waiting · queue {dispatch.Remaining} · {memory}";
-        var activeStatus = desk.Panes.SingleOrDefault(value => string.Equals(
-            value.Name, desk.FocusedPaneName, StringComparison.OrdinalIgnoreCase))?.Status
-            ?? DeskPaneStatus.Running;
+        var activePane = desk.Panes.SingleOrDefault(value => string.Equals(
+            value.Name, desk.FocusedPaneName, StringComparison.OrdinalIgnoreCase));
+        var activeRoleColor = activePane?.Color ?? "white";
         await psmux.UpdateDeskChromeAsync(
             desk.SessionName,
             workspaceLabel,
             summary,
-            activeStatus,
+            activeRoleColor,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -307,14 +307,20 @@ internal static partial class Program
         string[] args,
         CancellationToken cancellationToken)
     {
-        var name = PsmuxLayoutPlanner.NormalizeSessionName(RequireOption(args, "--name"));
         var action = RequireOption(args, "--action").ToLowerInvariant();
         var snapshot = await DeskRuntime.ReconcileAsync(
             psmux, store, applyStyles: true, captureFailures: true, cancellationToken).ConfigureAwait(false);
+        var paneId = GetOption(args, "--pane-id") ?? Environment.GetEnvironmentVariable("TMUX_PANE");
+        var requestedName = GetOption(args, "--name") ?? Environment.GetEnvironmentVariable("PSMUX_SESSION");
+        var name = ResolveDeskNameFromContext(snapshot.Desks, requestedName, paneId);
         var desk = snapshot.Desks.SingleOrDefault(value => string.Equals(
             value.SessionName, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new KeyNotFoundException($"Desk '{name}' is not registered.");
-        var paneId = GetOption(args, "--pane-id") ?? Environment.GetEnvironmentVariable("TMUX_PANE");
+        if (paneId is null)
+        {
+            paneId = (await psmux.ListPanesAsync(name, cancellationToken).ConfigureAwait(false))
+                .SingleOrDefault(value => value.IsActive)?.PaneId;
+        }
         var pane = paneId is null
             ? null
             : desk.Panes.SingleOrDefault(value => string.Equals(value.PaneId, paneId, StringComparison.Ordinal));
@@ -373,6 +379,10 @@ internal static partial class Program
             case "add-pane":
                 return await AddDeskPaneAsync(
                     psmux, store, providers, ["--name", name], cancellationToken).ConfigureAwait(false);
+
+            case "focus-next":
+                return await FocusDeskPaneAsync(
+                    psmux, store, ["--name", name, "--next"], cancellationToken).ConfigureAwait(false);
 
             case "remove-pane":
                 pane = RequireActionPane(pane, paneId);
@@ -572,4 +582,35 @@ internal static partial class Program
 
     private static DeskPane RequireActionPane(DeskPane? pane, string? paneId) => pane
         ?? throw new KeyNotFoundException($"Pane '{paneId ?? "(unknown)"}' is not registered in this Desk.");
+
+    internal static string ResolveDeskNameFromContext(
+        IReadOnlyList<Desk> desks,
+        string? requestedName,
+        string? paneId)
+    {
+        ArgumentNullException.ThrowIfNull(desks);
+        if (!string.IsNullOrWhiteSpace(requestedName))
+        {
+            return PsmuxLayoutPlanner.NormalizeSessionName(requestedName);
+        }
+
+        if (string.IsNullOrWhiteSpace(paneId))
+        {
+            throw new ArgumentException(
+                "Missing Desk context. Provide --name NAME, or run this action from inside a Flyt Desk pane.");
+        }
+
+        var matches = desks.Where(desk => desk.Panes.Any(pane => string.Equals(
+            pane.PaneId,
+            paneId,
+            StringComparison.Ordinal))).ToArray();
+        return matches.Length switch
+        {
+            1 => matches[0].SessionName,
+            0 => throw new KeyNotFoundException(
+                $"Pane '{paneId}' is not registered in a Flyt Desk. Reopen the Desk to refresh its controls."),
+            _ => throw new InvalidOperationException(
+                $"Pane '{paneId}' belongs to multiple registered Desks. Specify --name NAME explicitly."),
+        };
+    }
 }
