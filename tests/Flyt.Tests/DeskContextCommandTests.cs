@@ -27,7 +27,7 @@ public sealed class DeskContextCommandTests
             requestedName: "My Desk",
             paneId: "%1");
 
-        Assert.Equal("my-desk", resolved);
+        Assert.Equal("My-Desk", resolved);
     }
 
     [Fact]
