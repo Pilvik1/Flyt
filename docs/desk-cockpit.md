@@ -86,6 +86,11 @@ applies and verifies the cockpit configuration without entering the full-screen 
 | `Ctrl+b`, `O` | Open the Desk action menu |
 | `Ctrl+b`, `?` | Show the Flyt Desk shortcut sheet |
 
+The prefix is a sequence, not a chord: press `Ctrl+b`, release both keys, then press
+`n`, `x`, or another action key. Flyt applies these bindings when a Desk opens. If
+the installed version predates v0.6 or the terminal intercepts the key, use the
+action menu or the explicit CLI commands below.
+
 The action menu keeps pane creation and removal, queue state, failure receipts,
 history, logs, handoffs, and pane jumping in context instead of forcing the operator
 into a separate dashboard. Added panes are registered durably and survive
@@ -99,7 +104,8 @@ flyt desk add-pane --name full-review --provider codex --pane reviewer-2
 flyt desk remove-pane --name full-review --pane reviewer-2
 ```
 
-The last pane cannot be removed; use `flyt desk stop` to close the whole Desk.
+The last pane cannot be removed; use `flyt desk stop` to close one Desk or
+`flyt desk stop --all` from a normal PowerShell window to close every Desk.
 
 Bindings resolve `#{session_name}` when the key is pressed instead of embedding the
 last configured Desk. Flyt also qualifies each session-local pane ID with its owning

@@ -390,13 +390,96 @@ internal static partial class Program
         return pane;
     }
 
-    private static async Task<int> StopDeskAsync(
+    internal static async Task<int> StopDeskAsync(
         PsmuxClient psmux,
         FlytStateStore store,
         string[] args,
         CancellationToken cancellationToken)
     {
-        var name = PsmuxLayoutPlanner.NormalizeSessionName(RequireOption(args, "--name"));
+        var stopAll = HasFlag(args, "--all");
+        var requestedName = GetOption(args, "--name");
+        if (stopAll && requestedName is not null)
+        {
+            throw new ArgumentException("Choose either --name NAME or --all, not both.");
+        }
+
+        if (!stopAll)
+        {
+            var name = PsmuxLayoutPlanner.NormalizeSessionName(
+                requestedName ?? throw new ArgumentException("Missing required option --name. Use --all to stop every Desk."));
+            return await StopSingleDeskAsync(psmux, store, name, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (PsmuxClient.IsAttachedClient())
+        {
+            throw new InvalidOperationException(
+                "Stopping every Desk would terminate the client running this command. "
+                + "Detach with Ctrl+b then d, open a normal PowerShell window, and run 'flyt desk stop --all'.");
+        }
+
+        var desks = await store.ListDesksAsync(cancellationToken).ConfigureAwait(false);
+        if (desks.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[green]No registered Desks to stop.[/]");
+            return 0;
+        }
+
+        if (!HasFlag(args, "--yes"))
+        {
+            if (Console.IsInputRedirected)
+            {
+                throw new InvalidOperationException("Stopping every Desk requires --yes when input is redirected.");
+            }
+
+            var confirmed = AnsiConsole.Confirm(
+                $"Stop all {desks.Count} registered Desk(s)? Running sessions will terminate; persisted Desk state is retained.",
+                defaultValue: false);
+            if (!confirmed)
+            {
+                AnsiConsole.MarkupLine("[yellow]Stop cancelled.[/]");
+                return 2;
+            }
+        }
+
+        var sessions = await psmux.ListSessionsAsync(cancellationToken).ConfigureAwait(false);
+        var runningSessions = sessions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stopped = 0;
+        var alreadyStopped = 0;
+        foreach (var desk in desks)
+        {
+            var wasRunning = runningSessions.Contains(desk.SessionName);
+            if (wasRunning)
+            {
+                await psmux.StopAsync(desk.SessionName, cancellationToken).ConfigureAwait(false);
+                stopped++;
+            }
+            else
+            {
+                alreadyStopped++;
+            }
+
+            if (desk.Status != DeskStatus.Stopped || wasRunning)
+            {
+                await store.UpdateDeskRuntimeAsync(
+                    desk.SessionName,
+                    DeskStatus.Stopped,
+                    new Dictionary<string, string>(),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        AnsiConsole.MarkupLine(
+            $"[green]All Desks stopped.[/] {stopped} running session(s) ended; {alreadyStopped} already stopped or missing. "
+            + "Persisted Desk state was retained.");
+        return 0;
+    }
+
+    private static async Task<int> StopSingleDeskAsync(
+        PsmuxClient psmux,
+        FlytStateStore store,
+        string name,
+        CancellationToken cancellationToken)
+    {
         var registered = await store.GetDeskAsync(
             name,
             cancellationToken).ConfigureAwait(false)

@@ -11,15 +11,16 @@
 
 <p align="center">
   <a href="https://github.com/Pilvik1/Flyt/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Pilvik1/Flyt/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Pilvik1/Flyt/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Pilvik1/Flyt"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-22c55e.svg"></a>
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-38bdf8.svg">
   <img alt="PowerShell 7" src="https://img.shields.io/badge/PowerShell-7-7c3aed.svg">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512bd4.svg">
 </p>
 
-> **Status:** Flyt is a project in progress and currently in beta. Desk mode works
-> and is release-gated. Mission mode has an end-to-end beta path; target-host pilot
-> evidence is still pending.
+> **Status:** Flyt is public beta software. Desk mode is available in packaged
+> releases. Mission mode has an end-to-end beta path; broader target-host pilot
+> evidence is still being collected.
 
 ## Why Flyt exists
 
@@ -51,7 +52,14 @@ Flyt releases are self-contained; the .NET SDK is only needed for development.
 
 ### Install
 
-Download and inspect the installer before running it:
+Quick install or update from PowerShell 7:
+
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Pilvik1/Flyt/main/scripts/install.ps1'))) -InstallPsmux
+```
+
+That command executes the public installer from the protected `main` branch. If you
+prefer to inspect remote code before running it, use the review-first form:
 
 ```powershell
 $installer = Join-Path $env:TEMP 'install-flyt.ps1'
@@ -61,20 +69,9 @@ pwsh -NoProfile -File $installer -InstallPsmux
 Remove-Item $installer
 ```
 
-For pre-public testing from the private repository, authenticate GitHub CLI and fetch
-the same script through the API:
-
-```powershell
-gh auth login
-$installer = Join-Path $env:TEMP 'install-flyt.ps1'
-gh api repos/Pilvik1/Flyt/contents/scripts/install.ps1 `
-  -H 'Accept: application/vnd.github.raw' | Set-Content $installer
-pwsh -NoProfile -File $installer -InstallPsmux
-Remove-Item $installer
-```
-
 The installer detects x64/ARM64, verifies the release SHA-256, installs for the
-current user, imports the PowerShell module, and rolls back failed upgrades.
+current user, imports the PowerShell module, and rolls back failed upgrades. Re-run
+the same command to update; local Flyt state is preserved.
 
 ### Configure a Desk
 
@@ -123,6 +120,11 @@ flyt desk configure --path . --name product-review --panes 4 `
 | `Ctrl+b`, `O` | Open the action menu |
 | `Ctrl+b`, `?` | Show the Flyt shortcut sheet |
 
+Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
+action key. Do not hold `Ctrl` while pressing `n`. These Flyt bindings require v0.6+
+and are refreshed whenever a Desk is opened. If a terminal still intercepts a key,
+use `Ctrl+b`, then `O`, or the explicit CLI command.
+
 Useful commands:
 
 ```powershell
@@ -132,6 +134,7 @@ flyt desk open --path .
 flyt desk open --name product-review --window
 flyt desk switch --name product-review
 flyt desk stop --name product-review
+flyt desk stop --all                 # From a normal PowerShell window
 flyt desk delete --name product-review --stop
 flyt desk status
 flyt desk add-pane --name product-review --provider codex --pane reviewer-2
@@ -141,6 +144,10 @@ flyt desk send --name product-review --role reviewer `
 flyt desk recover --name product-review
 flyt desk history --name product-review --search failure
 ```
+
+`Ctrl+b`, then `d` detaches while leaving the Desk running. `flyt desk stop` ends
+the psmux session but retains the Desk for reopening. `flyt desk stop --all` asks
+once before ending every registered Desk; use `--yes` for non-interactive scripts.
 
 The complete walkthrough lives in the [operator guide](docs/operator-guide.md),
 with deeper cockpit behavior in [Desk cockpit](docs/desk-cockpit.md).

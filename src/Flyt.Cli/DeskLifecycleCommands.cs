@@ -202,6 +202,10 @@ internal static partial class Program
             }
 
             actions.AddRange(["Stop", "Delete", "Reconfigure", "View status"]);
+            if (!PsmuxClient.IsAttachedClient())
+            {
+                actions.Add("Stop all Desks");
+            }
         }
         actions.AddRange(["New", "Exit"]);
         var action = AnsiConsole.Prompt(
@@ -218,6 +222,12 @@ internal static partial class Program
             return await ConfigureDeskAsync(
                 psmux, store, providers, ["--path", Environment.CurrentDirectory, "--open"], cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        if (action == "Stop all Desks")
+        {
+            return await StopDeskAsync(
+                psmux, store, ["--all"], cancellationToken).ConfigureAwait(false);
         }
 
         var selectedName = AnsiConsole.Prompt(

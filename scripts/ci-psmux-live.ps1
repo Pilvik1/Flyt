@@ -295,6 +295,13 @@ try {
         --name $ConcurrentDeskName `
         --path $WorkspacePath `
         --sessions 'shell:ops' | Write-Host
+
+    Invoke-LiveFlyt desk stop --all --yes | Write-Host
+    $afterStopAll = Invoke-LiveFlyt desk list --json | ConvertFrom-Json
+    $notStopped = @($afterStopAll.registered | Where-Object status -ne 'Stopped')
+    if ($notStopped.Count -gt 0) {
+        throw "Stop-all left registered Desks active: $($notStopped.sessionName -join ', ')"
+    }
 }
 finally {
     try {

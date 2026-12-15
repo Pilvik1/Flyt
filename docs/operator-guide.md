@@ -150,6 +150,7 @@ flyt desk list
 flyt desk new --path C:/src/other --name other --sessions shell:ops
 flyt desk switch --name thesis
 flyt desk stop --name other
+flyt desk stop --all
 flyt desk reopen --name other
 flyt desk delete --name other --stop --yes
 ```
@@ -157,7 +158,9 @@ flyt desk delete --name other --stop --yes
 `stop` is idempotent and keeps persisted state. `delete` is a separate transactional
 operation and never removes Missions or saved templates. Replacing an existing Desk
 configuration requires explicit `configure --replace`; non-interactive replacement
-also requires `--yes`.
+also requires `--yes`. Run `flyt desk stop --all` from a normal PowerShell window,
+not from inside an attached Desk; Flyt confirms once and retains every Desk for later
+reopening. Automation must add `--yes`.
 
 Both psmux sessions continue running independently. Flyt resolves cockpit bindings
 against the active session and qualifies pane IDs with their owning Desk, so opening
@@ -229,6 +232,10 @@ sends the artifact path to the destination pane.
 | `Ctrl+b`, then `O` | Open the action menu |
 | `Ctrl+b`, then `?` | Show the Flyt Desk shortcut sheet |
 | `Ctrl+b`, then `d` | Detach without stopping the Desk |
+
+Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
+action key. Do not keep `Ctrl` held while pressing `n`. The Flyt pane-management
+bindings require v0.6+ and are re-applied when the Desk opens.
 
 If a terminal consumes an `Alt` shortcut, use the action menu or `flyt desk focus`.
 
@@ -457,6 +464,7 @@ arithmetic.
 | Restore a stopped Desk | `flyt desk reopen` |
 | Leave but keep it running | `Ctrl+b`, then `d` |
 | Stop it | `flyt desk stop` |
+| Stop every Desk | `flyt desk stop --all` from a normal PowerShell window |
 | Prove the real host | `flyt doctor --interactive` |
 | Configure a bounded Mission | `flyt mission configure` |
 
