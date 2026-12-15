@@ -688,7 +688,9 @@ public sealed class FlytStateStoreTests : IDisposable
     public async Task Initialize_MigratesVersionElevenDeskRecency()
     {
         var databasePath = Path.Combine(_directory, "v11.db");
-        var updatedAt = DateTimeOffset.UtcNow.AddDays(-2).ToString("O");
+        Directory.CreateDirectory(_directory);
+        var updatedAt = DateTimeOffset.UtcNow.AddDays(-2).ToString(
+            "O", System.Globalization.CultureInfo.InvariantCulture);
         await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
         {
             await connection.OpenAsync();
