@@ -173,7 +173,7 @@ function Get-FlytCompletionCandidates {
                     'focus' { @('--name', '--pane', '--next') }
                     'restart-pane' { @('--name', '--pane') }
                     'logs' { @('--name', '--pane', '--lines') }
-                    'stop' { @('--name') }
+                    'stop' { @('--name', '--all', '--yes') }
                     default { @('--name', '--json') }
                 }
                 break
@@ -526,11 +526,16 @@ function Get-FlytDeskPaneLog {
 function Stop-FlytDesk {
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [Parameter(Mandatory)]
-        [string] $Name
+        [Parameter(Mandatory, ParameterSetName = 'ByName')]
+        [string] $Name,
+        [Parameter(Mandatory, ParameterSetName = 'All')]
+        [switch] $All
     )
 
-    if ($PSCmdlet.ShouldProcess($Name, 'Stop Flyt desk')) {
+    if ($All -and $PSCmdlet.ShouldProcess('all registered Flyt desks', 'Stop')) {
+        Invoke-Flyt desk stop --all
+    }
+    elseif (-not $All -and $PSCmdlet.ShouldProcess($Name, 'Stop Flyt desk')) {
         Invoke-Flyt desk stop --name $Name
     }
 }

@@ -348,7 +348,8 @@ internal static partial class Program
         AnsiConsole.MarkupLine(
             "[aqua]flyt desk open[/] [[--name NAME]] [[--path PATH]] [[--window]] [[--no-attach]] [[--allow-small-terminal]]");
         AnsiConsole.MarkupLine("[aqua]flyt desk switch[/] --name NAME          Switch the attached psmux client");
-        AnsiConsole.MarkupLine("[aqua]flyt desk stop[/] --name NAME            Idempotently stop and retain a Desk");
+        AnsiConsole.MarkupLine(
+            "[aqua]flyt desk stop[/] --name NAME | --all [[--yes]]  Stop and retain one or every Desk");
         AnsiConsole.MarkupLine("[aqua]flyt desk delete[/] --name NAME [[--stop]] [[--yes]]");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Open and observe[/]");
