@@ -162,7 +162,7 @@ function Get-FlytCompletionCandidates {
                     'new' { @('--name', '--path', '--template', '--sessions', '--dry-run') }
                     'open' { @('--name', '--path', '--no-attach', '--window', '--allow-small-terminal') }
                     'switch' { @('--name') }
-                    'delete' { @('--name', '--stop', '--yes') }
+                    'delete' { @('--name', '--all', '--stop', '--yes', '--confirm-delete-all') }
                     'start' { @('--name', '--path', '--template', '--sessions', '--dry-run') }
                     'status' { @('--json') }
                     'watch' { @('--name', '--role', '--tag', '--notify', '--interval') }

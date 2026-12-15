@@ -344,13 +344,15 @@ internal static partial class Program
         AnsiConsole.MarkupLine("[aqua]flyt desk list[/] [[--json]]              List Desks without changing recency");
         AnsiConsole.MarkupLine(
             "[aqua]flyt desk new[/] --name NAME [[--path PATH]] "
-            + "[[--template NAME|PATH]] [[--sessions claude:planner,codex:reviewer]] [[--dry-run]]");
+            + "[[--template NAME|PATH]] [[--sessions claude:planner,codex:reviewer]] "
+            + "[[--open|--no-attach]] [[--window]] [[--dry-run]]");
         AnsiConsole.MarkupLine(
             "[aqua]flyt desk open[/] [[--name NAME]] [[--path PATH]] [[--window]] [[--no-attach]] [[--allow-small-terminal]]");
         AnsiConsole.MarkupLine("[aqua]flyt desk switch[/] --name NAME          Switch the attached psmux client");
         AnsiConsole.MarkupLine(
             "[aqua]flyt desk stop[/] --name NAME | --all [[--yes]]  Stop and retain one or every Desk");
-        AnsiConsole.MarkupLine("[aqua]flyt desk delete[/] --name NAME [[--stop]] [[--yes]]");
+        AnsiConsole.MarkupLine(
+            "[aqua]flyt desk delete[/] --name NAME [[--stop]] [[--yes]] | --all [[--yes --confirm-delete-all]]");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Open and observe[/]");
         AnsiConsole.MarkupLine("[aqua]flyt desk status|watch[/] [[filters]] [[--json|--notify]]");

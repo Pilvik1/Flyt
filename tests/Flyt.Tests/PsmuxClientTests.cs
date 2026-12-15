@@ -42,8 +42,8 @@ public sealed class PsmuxClientTests
 
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual([
-                "bind-key", "A", "run-shell", "-b",
-                "pwsh -NoProfile -Command \"flyt desk focus --name '#{session_name}' --next\"",
+                "bind-key", "A", "display-popup", "-w", "82%", "-h", "72%", "-E",
+                "pwsh -NoProfile -Command \"flyt desk action --action focus-next\"",
             ]));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.Contains("display-popup")
@@ -51,12 +51,12 @@ public sealed class PsmuxClientTests
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual([
                 "bind-key", "n", "display-popup", "-w", "82%", "-h", "72%", "-E",
-                "pwsh -NoProfile -Command \"flyt desk action --name '#{session_name}' --pane-id '#{pane_id}' --action add-pane\"",
+                "pwsh -NoProfile -Command \"flyt desk action --action add-pane\"",
             ]));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual([
                 "bind-key", "N", "display-popup", "-w", "82%", "-h", "72%", "-E",
-                "pwsh -NoProfile -Command \"flyt desk action --name '#{session_name}' --pane-id '#{pane_id}' --action add-pane\"",
+                "pwsh -NoProfile -Command \"flyt desk action --action add-pane\"",
             ]));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments[0] == "bind-key"
@@ -64,7 +64,7 @@ public sealed class PsmuxClientTests
             && value.Arguments.Any(argument => argument.Contains("--action remove-pane", StringComparison.Ordinal)));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual(["bind-key", "?", "display-popup", "-w", "82%", "-h", "72%", "-K",
-                "pwsh -NoProfile -Command \"flyt desk action --name '#{session_name}' --pane-id '#{pane_id}' --action help\""]));
+                "pwsh -NoProfile -Command \"flyt desk action --action help\""]));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual(["bind-key", "-n", "M-6", "select-pane", "-t", "#{session_name}:0.5"]));
         Assert.Contains(executor.Invocations, value =>
@@ -86,8 +86,9 @@ public sealed class PsmuxClientTests
             Assert.DoesNotContain(value.Arguments, argument => argument.Contains("thesis", StringComparison.Ordinal));
             Assert.DoesNotContain(value.Arguments, argument => argument.Contains("volve-work", StringComparison.Ordinal));
         });
-        Assert.Contains(bindings, value =>
-            value.Arguments.Any(argument => argument.Contains("#{session_name}", StringComparison.Ordinal)));
+        Assert.DoesNotContain(bindings, value =>
+            value.Arguments.Any(argument => argument.Contains("desk action", StringComparison.Ordinal)
+                                            && argument.Contains("#{", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -97,13 +98,13 @@ public sealed class PsmuxClientTests
         var client = new PsmuxClient(executor);
 
         await client.UpdateDeskChromeAsync(
-            "daily", "Flyt/main", "6 agents · 1 waiting", DeskPaneStatus.NeedsInput);
+            "daily", "Flyt/main", "6 agents · 1 waiting", "blue");
 
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.Contains("status-left")
             && value.Arguments.Any(argument => argument.Contains(" FLYT ", StringComparison.Ordinal)));
         Assert.Contains(executor.Invocations, value =>
-            value.Arguments.Contains("pane-active-border-style") && value.Arguments.Contains("fg=yellow,bold"));
+            value.Arguments.Contains("pane-active-border-style") && value.Arguments.Contains("fg=blue,bold"));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.Contains("status-right")
             && value.Arguments.Any(argument => argument.Contains("n add", StringComparison.Ordinal)

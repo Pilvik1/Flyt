@@ -56,6 +56,47 @@ public sealed class DeskLifecycleCommandTests : IDisposable
         Assert.Contains("either --name", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task DeleteAll_StopsRunningSessionsAndRemovesRegisteredDesks()
+    {
+        var store = new FlytStateStore(Path.Combine(_directory, "delete-all.db"));
+        await store.InitializeAsync();
+        await store.SaveDeskAsync(CreateDesk("alpha", DeskStatus.Running));
+        await store.SaveDeskAsync(CreateDesk("beta", DeskStatus.Stopped));
+        var executor = new DeskExecutor("alpha");
+        var psmux = new PsmuxClient(executor);
+
+        var result = await Program.DeleteDeskAsync(
+            psmux,
+            store,
+            ["--all", "--yes", "--confirm-delete-all"],
+            CancellationToken.None);
+
+        Assert.Equal(0, result);
+        Assert.Empty(await store.ListDesksAsync());
+        Assert.Contains(executor.Invocations, invocation =>
+            invocation.Arguments.SequenceEqual(["kill-session", "-t", "alpha"]));
+    }
+
+    [Fact]
+    public async Task DeleteAll_RequiresBothAutomationConfirmations()
+    {
+        var store = new FlytStateStore(Path.Combine(_directory, "delete-all-confirm.db"));
+        await store.InitializeAsync();
+        await store.SaveDeskAsync(CreateDesk("alpha", DeskStatus.Stopped));
+        var psmux = new PsmuxClient(new DeskExecutor());
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Program.DeleteDeskAsync(
+                psmux,
+                store,
+                ["--all", "--yes"],
+                CancellationToken.None));
+
+        Assert.Contains("both --yes and --confirm-delete-all", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(await store.ListDesksAsync());
+    }
+
     private Desk CreateDesk(string name, DeskStatus status)
     {
         var now = DateTimeOffset.UtcNow;

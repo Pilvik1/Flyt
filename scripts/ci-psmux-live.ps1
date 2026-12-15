@@ -10,6 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $env:FLYT_STATE_DIR = Join-Path $env:RUNNER_TEMP 'flyt-live-state'
 $ConcurrentDeskName = "$DeskName-secondary"
+$ConfiguredDeskName = "$DeskName-configured"
 
 function Invoke-LiveFlyt {
     param([Parameter(ValueFromRemainingArguments)][string[]] $Arguments)
@@ -103,6 +104,18 @@ $roleIndex = 0
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $templatePath -Encoding utf8
 
 try {
+    Invoke-LiveFlyt desk new `
+        --name $ConfiguredDeskName `
+        --path $configurationWorkspace `
+        --template (Join-Path $configurationWorkspace '.flyt/desk.json') | Write-Host
+    $configuredStatus = Invoke-LiveFlyt desk status --json | ConvertFrom-Json
+    $configuredDesk = @($configuredStatus.registered | Where-Object sessionName -eq $ConfiguredDeskName)
+    if ($configuredDesk.Count -ne 1 `
+        -or @($configuredDesk[0].panes).Count -ne 2 `
+        -or (@($configuredDesk[0].panes | ForEach-Object name) -join ',') -ne 'shell-1,shell-2') {
+        throw "Configured two-pane Desk did not open from its exact template: $($configuredDesk | ConvertTo-Json -Depth 5)"
+    }
+
     Invoke-LiveFlyt desk start `
         --name $DeskName `
         --path $WorkspacePath `
@@ -142,7 +155,7 @@ try {
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+n\s+display-popup.+--action add-pane' `
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+N\s+display-popup.+--action add-pane' `
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+\?\s+display-popup.+--action help' `
-        -or $bindings -notmatch '#\{session_name\}' `
+        -or $bindings -match 'desk (action|focus).+#\{' `
         -or $bindings -match "--name\s+$([regex]::Escape($DeskName))" `
         -or $bindings -match "--name\s+$([regex]::Escape($ConcurrentDeskName))" `
         -or $bindings -notmatch 'M-6.+select-pane' `
@@ -167,6 +180,16 @@ try {
     $desk = @($status.registered | Where-Object sessionName -eq $DeskName)
     if ($desk.Count -ne 1 -or @($desk[0].panes).Count -ne 10) {
         throw 'Live psmux proof did not re-adopt exactly ten panes.'
+    }
+    $previousPsmuxSession = $env:PSMUX_SESSION
+    try {
+        $env:PSMUX_SESSION = $DeskName
+        Invoke-LiveFlyt desk action --action help | Write-Host
+        Invoke-LiveFlyt desk action --action logs --lines 1 | Write-Host
+        Invoke-LiveFlyt desk action --action focus-next | Write-Host
+    }
+    finally {
+        $env:PSMUX_SESSION = $previousPsmuxSession
     }
     $registeredPaths = @($desk[0].panes | ForEach-Object workingDirectory | Sort-Object -Unique)
     $livePaths = @(& psmux list-panes -t $DeskName -F '#{pane_current_path}' | Sort-Object -Unique)
@@ -302,6 +325,11 @@ try {
     if ($notStopped.Count -gt 0) {
         throw "Stop-all left registered Desks active: $($notStopped.sessionName -join ', ')"
     }
+    Invoke-LiveFlyt desk delete --all --yes --confirm-delete-all | Write-Host
+    $afterDeleteAll = @((Invoke-LiveFlyt desk list --json | ConvertFrom-Json).registered)
+    if ($afterDeleteAll.Count -ne 0) {
+        throw "Delete-all left registered Desks behind: $($afterDeleteAll.sessionName -join ', ')"
+    }
 }
 finally {
     try {
@@ -316,6 +344,12 @@ finally {
     catch {
         Write-Warning "Concurrent Desk cleanup failed: $_"
     }
+    try {
+        Invoke-LiveFlyt desk stop --name $ConfiguredDeskName | Write-Host
+    }
+    catch {
+        Write-Warning "Configured Desk cleanup failed: $_"
+    }
 }
 
-Write-Host 'Live Windows psmux proof passed: concurrent named Desks, stable listing, idempotent stop, transactional delete/recreate, dynamic pane controls, ten panes across multiple repositories, re-adoption, send, queue, handoffs, history, stop/reopen, and unexpected-loss recovery.'
+Write-Host 'Live Windows psmux proof passed: concurrent named Desks, stable listing, idempotent stop, transactional delete/recreate, double-confirmed delete-all automation, context-aware popup controls, ten panes across multiple repositories, re-adoption, send, queue, handoffs, history, stop/reopen, and unexpected-loss recovery.'

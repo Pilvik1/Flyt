@@ -214,10 +214,9 @@ public sealed class PsmuxClient(
         CancellationToken cancellationToken = default)
     {
         _ = PsmuxLayoutPlanner.NormalizeSessionName(sessionName);
-        const string currentSession = "'#{session_name}'";
         var bindings = new (string[] Prefix, string[] Command)[]
         {
-            (["A"], ["run-shell", "-b", PowerShellCommand($"flyt desk focus --name {currentSession} --next")]),
+            (["A"], PopupAction("focus-next")),
             (["Z"], ["resize-pane", "-Z"]),
             (["n"], PopupAction("add-pane")),
             (["N"], PopupAction("add-pane")),
@@ -299,19 +298,13 @@ public sealed class PsmuxClient(
         string sessionName,
         string workspaceLabel,
         string summary,
-        DeskPaneStatus activeStatus,
+        string activeRoleColor,
         CancellationToken cancellationToken = default)
     {
         var normalizedName = PsmuxLayoutPlanner.NormalizeSessionName(sessionName);
-        var stateColor = !_presentation.ColorEnabled || _presentation.HighContrast
+        var borderColor = !_presentation.ColorEnabled || _presentation.HighContrast
             ? "white"
-            : activeStatus switch
-            {
-                DeskPaneStatus.NeedsInput => "yellow",
-                DeskPaneStatus.Failed => "red",
-                DeskPaneStatus.Done => "green",
-                _ => "white",
-            };
+            : DeskPalette.NormalizeColor(activeRoleColor);
         var options = new[]
         {
             ("status-left", _presentation.ColorEnabled && !_presentation.HighContrast
@@ -321,7 +314,7 @@ public sealed class PsmuxClient(
                 + $"n add {(_presentation.UnicodeEnabled ? "·" : "|")} x close "
                 + $"{(_presentation.UnicodeEnabled ? "·" : "|")} ? help "
                 + $"{(_presentation.UnicodeEnabled ? "·" : "|")} %H:%M "),
-            ("pane-active-border-style", _presentation.ColorEnabled ? $"fg={stateColor},bold" : "bold"),
+            ("pane-active-border-style", _presentation.ColorEnabled ? $"fg={borderColor},bold" : "bold"),
         };
 
         foreach (var (name, value) in options)
@@ -525,8 +518,7 @@ public sealed class PsmuxClient(
         return
         [
             "display-popup", "-w", "82%", "-h", "72%", keep,
-            PowerShellCommand(
-                $"flyt desk action --name '#{{session_name}}' --pane-id '#{{pane_id}}' --action {action}"),
+            PowerShellCommand($"flyt desk action --action {action}"),
         ];
     }
 

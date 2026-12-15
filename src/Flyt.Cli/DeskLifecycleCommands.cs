@@ -101,8 +101,31 @@ internal static partial class Program
             startArguments.AddRange(["--name", normalizedName]);
         }
 
-        return await StartDeskAsync(
+        var started = await StartDeskAsync(
             psmux, store, providers, startArguments.ToArray(), cancellationToken).ConfigureAwait(false);
+        if (started != 0 || HasFlag(args, "--no-attach"))
+        {
+            return started;
+        }
+
+        var shouldOpen = HasFlag(args, "--open") || !Console.IsInputRedirected;
+        if (!shouldOpen)
+        {
+            return started;
+        }
+
+        var openArguments = new List<string> { "--name", normalizedName };
+        if (HasFlag(args, "--window"))
+        {
+            openArguments.Add("--window");
+        }
+        if (HasFlag(args, "--allow-small-terminal"))
+        {
+            openArguments.Add("--allow-small-terminal");
+        }
+
+        return await OpenDeskAsync(
+            psmux, store, providers, openArguments.ToArray(), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<int> SwitchDeskAsync(
@@ -131,13 +154,26 @@ internal static partial class Program
         return 0;
     }
 
-    private static async Task<int> DeleteDeskAsync(
+    internal static async Task<int> DeleteDeskAsync(
         PsmuxClient psmux,
         FlytStateStore store,
         string[] args,
         CancellationToken cancellationToken)
     {
-        var name = PsmuxLayoutPlanner.NormalizeSessionName(RequireOption(args, "--name"));
+        var deleteAll = HasFlag(args, "--all");
+        var requestedName = GetOption(args, "--name");
+        if (deleteAll && requestedName is not null)
+        {
+            throw new ArgumentException("Choose either --name NAME or --all, not both.");
+        }
+
+        if (deleteAll)
+        {
+            return await DeleteAllDesksAsync(psmux, store, args, cancellationToken).ConfigureAwait(false);
+        }
+
+        var name = PsmuxLayoutPlanner.NormalizeSessionName(
+            requestedName ?? throw new ArgumentException("Missing required option --name. Use --all to delete every Desk."));
         var desk = await store.GetDeskAsync(name, cancellationToken).ConfigureAwait(false)
             ?? throw new KeyNotFoundException($"Desk '{name}' is not registered.");
         var sessions = await psmux.ListSessionsAsync(cancellationToken).ConfigureAwait(false);
@@ -179,6 +215,88 @@ internal static partial class Program
         return 0;
     }
 
+    private static async Task<int> DeleteAllDesksAsync(
+        PsmuxClient psmux,
+        FlytStateStore store,
+        string[] args,
+        CancellationToken cancellationToken)
+    {
+        if (PsmuxClient.IsAttachedClient())
+        {
+            throw new InvalidOperationException(
+                "Deleting every Desk would terminate the client running this command. "
+                + "Detach with Ctrl+b then d, open a normal PowerShell window, and run 'flyt desk delete --all'.");
+        }
+
+        var confirmed = HasFlag(args, "--yes");
+        var explicitlyConfirmed = HasFlag(args, "--confirm-delete-all");
+        if (confirmed != explicitlyConfirmed)
+        {
+            throw new ArgumentException(
+                "Automated delete-all requires both --yes and --confirm-delete-all.");
+        }
+
+        var desks = await store.ListDesksAsync(cancellationToken).ConfigureAwait(false);
+        if (desks.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[green]No registered Desks to delete.[/]");
+            return 0;
+        }
+
+        var sessions = await psmux.ListSessionsAsync(cancellationToken).ConfigureAwait(false);
+        var runningSessions = sessions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!confirmed)
+        {
+            if (Console.IsInputRedirected)
+            {
+                throw new InvalidOperationException(
+                    "Deleting every Desk requires --yes --confirm-delete-all when input is redirected.");
+            }
+
+            AnsiConsole.MarkupLine(
+                $"[red bold]Permanent deletion:[/] {desks.Count} Desk(s), their panes, events, receipts, and work items. "
+                + $"{desks.Count(desk => runningSessions.Contains(desk.SessionName))} running session(s) will be stopped. "
+                + "Missions and templates are preserved.");
+            if (!AnsiConsole.Confirm("Delete every registered Desk?", defaultValue: false))
+            {
+                AnsiConsole.MarkupLine("[yellow]Deletion cancelled.[/]");
+                return 2;
+            }
+
+            var phrase = AnsiConsole.Prompt(
+                new TextPrompt<string>("Type [red]DELETE ALL[/] to confirm:").AllowEmpty());
+            if (!string.Equals(phrase.Trim(), "DELETE ALL", StringComparison.Ordinal))
+            {
+                AnsiConsole.MarkupLine("[yellow]Confirmation did not match. Nothing was deleted.[/]");
+                return 2;
+            }
+        }
+
+        var panes = 0;
+        var events = 0;
+        var receipts = 0;
+        var workItems = 0;
+        foreach (var desk in desks)
+        {
+            if (runningSessions.Contains(desk.SessionName))
+            {
+                await psmux.StopAsync(desk.SessionName, cancellationToken).ConfigureAwait(false);
+            }
+
+            var result = await store.DeleteDeskAsync(desk.SessionName, cancellationToken).ConfigureAwait(false);
+            panes += result.PanesDeleted;
+            events += result.EventsDeleted;
+            receipts += result.FailureReceiptsDeleted;
+            workItems += result.WorkItemsDeleted;
+        }
+
+        AnsiConsole.MarkupLine($"[green]All {desks.Count} Desk(s) deleted.[/]");
+        AnsiConsole.MarkupLine(
+            $"[grey]Removed {panes} pane(s), {events} event(s), {receipts} receipt(s), and {workItems} work item(s). "
+            + "Missions and templates were preserved.[/]");
+        return 0;
+    }
+
     private static async Task<int> ManageDesksAsync(
         PsmuxClient psmux,
         FlytStateStore store,
@@ -204,7 +322,7 @@ internal static partial class Program
             actions.AddRange(["Stop", "Delete", "Reconfigure", "View status"]);
             if (!PsmuxClient.IsAttachedClient())
             {
-                actions.Add("Stop all Desks");
+                actions.AddRange(["Stop all Desks", "Delete all Desks"]);
             }
         }
         actions.AddRange(["New", "Exit"]);
@@ -227,6 +345,12 @@ internal static partial class Program
         if (action == "Stop all Desks")
         {
             return await StopDeskAsync(
+                psmux, store, ["--all"], cancellationToken).ConfigureAwait(false);
+        }
+
+        if (action == "Delete all Desks")
+        {
+            return await DeleteDeskAsync(
                 psmux, store, ["--all"], cancellationToken).ConfigureAwait(false);
         }
 
