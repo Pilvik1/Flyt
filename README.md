@@ -5,7 +5,7 @@
 <h1 align="center">Flyt</h1>
 
 <p align="center">
-  A Windows-first cockpit for Claude Code, Codex, OpenCode, and PowerShell.<br>
+  Your local agent fleet for Claude Code, Codex, OpenCode, and PowerShell.<br>
   Keep several coding sessions in one Desk, even when the work spans multiple repositories.
 </p>
 
@@ -110,6 +110,7 @@ flyt desk configure --path . --name product-review --panes 4 `
 | Keys | Action |
 |---|---|
 | `Alt+1…9`, `Alt+0` | Jump to panes 1–10 |
+| `F1` | Open the shortcut sheet without using the prefix |
 | `Ctrl+b`, `A` | Next pane needing attention |
 | `Ctrl+b`, `Z` | Zoom/unzoom the current pane |
 | `Ctrl+b`, `n` or `N` | Add a pane to the running Desk |
@@ -123,7 +124,8 @@ flyt desk configure --path . --name product-review --panes 4 `
 | `Ctrl+b`, `?` | Show the Flyt shortcut sheet |
 
 Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
-action key. Do not hold `Ctrl` while pressing `n`. Update to v0.6.2+ before relying
+action key. Do not hold `Ctrl` while pressing `n`. The status line shows the sequence;
+press `F1` at any time for the complete key map. Update to v0.6.2+ before relying
 on the context-aware action popups; v0.6.0-v0.6.1 could pass unresolved pane
 placeholders to them. Bindings are refreshed whenever a Desk is opened. If a
 terminal still intercepts a key, use the explicit CLI command.
@@ -153,7 +155,9 @@ flyt desk history --name product-review --search failure
 the psmux session but retains the Desk for reopening. `flyt desk stop --all` asks
 once before ending every registered Desk; use `--yes` for non-interactive scripts.
 `flyt desk delete --all` permanently removes every registered Desk after a yes/no
-confirmation and an exact `DELETE ALL` phrase; Missions and templates are preserved.
+confirmation and an exact `DELETE ALL` phrase. Deletion removes Flyt's provider-resume
+links but does not ask Claude, Codex, or OpenCode to delete their own conversation
+history; Missions and templates are preserved. Prefer `stop` when you may reopen a Desk.
 
 The complete walkthrough lives in the [operator guide](docs/operator-guide.md),
 with deeper cockpit behavior in [Desk cockpit](docs/desk-cockpit.md).

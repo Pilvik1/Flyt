@@ -20,6 +20,20 @@ public static class DeskPalette
         _ => "white",
     };
 
+    public static string TintForRole(string role) => NormalizeRole(role) switch
+    {
+        // These are deliberately close to black. The tint is a secondary cue;
+        // pane content and provider-owned colours must remain easy to read.
+        "planner" => "#0a1314",
+        "builder" => "#0b1117",
+        "researcher" => "#120e16",
+        "reviewer" => "#140d12",
+        "verifier" => "#0c140f",
+        "ops" or "operator" => "#151207",
+        "shell" => "#0d0d0d",
+        _ => "#101010",
+    };
+
     public static string ForState(DeskPaneStatus status) => status switch
     {
         DeskPaneStatus.Starting => "cyan",

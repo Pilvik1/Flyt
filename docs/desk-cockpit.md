@@ -31,10 +31,11 @@ magenta, verifier green, ops yellow, and shell grey. State colour changes:
 Working blue, Needs Input yellow, Done green, Failed red, and inactive/unknown grey.
 Every state also has text and a coloured glyph; colour is never the only signal.
 Every pane keeps a persistent top header containing its configured name, a
-role-colour marker, role, state, repository, and task when space permits. The
-marker is stored in the pane title so it remains visible through psmux's
-attached-client renderer; the focused pane also receives the attention-aware
-active border.
+role-colour badge, role, state, repository, and task when space permits. A deliberately
+faint, near-black role tint is applied to terminal-default background cells; provider
+applications remain free to paint their own cells. The badge is stored in the pane
+title so it remains visible through psmux's attached-client renderer; the focused
+pane also receives the role-coloured active border.
 
 State evidence is ranked:
 
@@ -57,12 +58,12 @@ through `desk new` or the guided configurator.
 
 The integrated grid uses:
 
-- a stable role-colour marker in every pane label;
-- explicit state glyph and text, plus a state-coloured active border;
-- a heavy white/attention border and dimmed inactive panes;
+- a stable role-colour badge and very faint background tint in every pane;
+- explicit state glyph and text, kept separate from role identity;
+- a role-coloured active border and dimmed inactive panes;
 - compact `pane · ROLE · STATE · task · repo` headers;
 - an aggregate `repo/branch · agents · working · waiting · queue · RAM` status line;
-- persistent `n add · x close · ? help` control hints; and
+- persistent `Ctrl+b→n add · x close · O menu · F1 keys` control hints; and
 - adaptive layouts for one through ten panes.
 
 Focus and layout metadata survive reconciliation and stop/reopen cycles. `--no-attach`
@@ -74,6 +75,7 @@ applies and verifies the cockpit configuration without entering the full-screen 
 |---|---|
 | `Alt+1` … `Alt+9` | Jump directly to panes 1–9 |
 | `Alt+0` | Jump directly to pane 10 |
+| `F1` | Open the shortcut sheet without using the prefix |
 | `Ctrl+b`, `A` | Focus the next pane needing attention |
 | `Ctrl+b`, `Z` | Zoom or restore the active pane |
 | `Ctrl+b`, `n` or `N` | Add a pane to the running Desk |
@@ -87,7 +89,8 @@ applies and verifies the cockpit configuration without entering the full-screen 
 | `Ctrl+b`, `?` | Show the Flyt Desk shortcut sheet |
 
 The prefix is a sequence, not a chord: press `Ctrl+b`, release both keys, then press
-`n`, `x`, or another action key. Flyt applies these bindings when a Desk opens. If
+`n`, `x`, or another action key. The status line shows this sequence and `F1` opens
+the complete key map without a prefix. Flyt applies these bindings when a Desk opens. If
 the installed version predates v0.6.2 or the terminal intercepts the key, use the
 explicit CLI commands below.
 
@@ -98,8 +101,9 @@ stop/reopen. Closing a pane always warns that the process and unsaved terminal w
 will be lost; any queued or dispatched work assigned to that pane is cancelled.
 
 Role colour is stable: planner cyan, builder blue, researcher/reviewer purple,
-verifier green, ops yellow, and generalist white. Every pane keeps its role marker in
-the border title; the active pane also uses its role colour for the top border line.
+verifier green, ops yellow, and generalist white. Every pane keeps its role badge in
+the border title and a deliberately subtle near-black tint; the active pane also uses
+its role colour for the border. High-contrast and no-colour profiles suppress the tint.
 Provider state remains a separate glyph so role and attention are not conflated.
 
 The same lifecycle operations are available without the popup:

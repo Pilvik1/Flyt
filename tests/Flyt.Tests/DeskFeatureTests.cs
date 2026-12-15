@@ -43,6 +43,17 @@ public sealed class DeskFeatureTests
     public void Palette_AssignsStableRoleColors(string role, string expected) =>
         Assert.Equal(expected, DeskPalette.ForRole(role));
 
+    [Theory]
+    [InlineData("planner", "#0a1314")]
+    [InlineData("builder", "#0b1117")]
+    [InlineData("researcher", "#120e16")]
+    [InlineData("reviewer", "#140d12")]
+    [InlineData("verifier", "#0c140f")]
+    [InlineData("ops", "#151207")]
+    [InlineData("generalist", "#101010")]
+    public void Palette_AssignsDeliberatelySubtleRoleTints(string role, string expected) =>
+        Assert.Equal(expected, DeskPalette.TintForRole(role));
+
     [Fact]
     public void Template_RejectsDuplicatePaneNames()
     {

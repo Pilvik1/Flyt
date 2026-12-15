@@ -151,11 +151,12 @@ try {
         -or $borderFormat -match '#\[|#\{\?' `
         -or $inactiveStyle -notmatch 'dim=12' `
         -or $statusLeft -notmatch 'FLYT' `
-        -or $statusRight -notmatch 'n add.+x close.+\? help' `
+        -or $statusRight -notmatch 'Ctrl\+b.+n add.+x close.+O menu.+F1 keys' `
         -or $bindings -notmatch 'desk action.+--action send' `
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+n\s+display-popup.+--action add-pane' `
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+N\s+display-popup.+--action add-pane' `
         -or $bindings -notmatch '(?m)^bind-key\s+-T\s+prefix\s+\?\s+display-popup.+--action help' `
+        -or $bindings -notmatch '(?m)^bind-key\s+-T\s+root\s+F1\s+display-popup.+--action help' `
         -or $bindings -match 'desk (action|focus).+#\{' `
         -or $bindings -match "--name\s+$([regex]::Escape($DeskName))" `
         -or $bindings -match "--name\s+$([regex]::Escape($ConcurrentDeskName))" `
@@ -168,9 +169,9 @@ try {
         ForEach-Object { Write-Host "PSMUX: $_" }
     $livePaneText = $livePaneTitles -join "`n"
     if ($livePaneText -notmatch '🔷 PLANNER' `
-        -or $livePaneText -notmatch '🔵 BUILDER' `
-        -or $livePaneText -notmatch '🟣 REVIEWER' `
-        -or $livePaneText -notmatch '🟢 VERIFIER') {
+        -or $livePaneText -notmatch '🟦 BUILDER' `
+        -or $livePaneText -notmatch '🟪 REVIEWER' `
+        -or $livePaneText -notmatch '🟩 VERIFIER') {
         throw "Renderer-safe pane titles did not preserve role colour markers: $($livePaneTitles -join '; ')"
     }
     $status = Invoke-LiveFlyt desk status --json | ConvertFrom-Json
@@ -283,7 +284,7 @@ try {
     }
     $activeTitle = (& psmux list-panes -t $DeskName -F '#{pane_active}|#{pane_title}' |
         Where-Object { $_ -like '1|*' } | Out-String).Trim()
-    if ($activeTitle -notmatch '^1\|reviewer · 🟣 REVIEWER') {
+    if ($activeTitle -notmatch '^1\|reviewer · 🟪 REVIEWER') {
         throw "Focused pane was not restored after reopen: $activeTitle"
     }
 
@@ -304,7 +305,7 @@ try {
     }
     $recoveredActiveTitle = (& psmux list-panes -t $DeskName -F '#{pane_active}|#{pane_title}' |
         Where-Object { $_ -like '1|*' } | Out-String).Trim()
-    if ($recoveredActiveTitle -notmatch '^1\|reviewer · 🟣 REVIEWER') {
+    if ($recoveredActiveTitle -notmatch '^1\|reviewer · 🟪 REVIEWER') {
         throw "Unexpected-loss recovery did not restore focus: $recoveredActiveTitle"
     }
 

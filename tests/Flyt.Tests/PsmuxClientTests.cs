@@ -66,6 +66,9 @@ public sealed class PsmuxClientTests
             value.Arguments.SequenceEqual(["bind-key", "?", "display-popup", "-w", "82%", "-h", "72%", "-K",
                 "pwsh -NoProfile -Command \"flyt desk action --action help\""]));
         Assert.Contains(executor.Invocations, value =>
+            value.Arguments.SequenceEqual(["bind-key", "-n", "F1", "display-popup", "-w", "82%", "-h", "72%", "-K",
+                "pwsh -NoProfile -Command \"flyt desk action --action help\""]));
+        Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual(["bind-key", "-n", "M-6", "select-pane", "-t", "#{session_name}:0.5"]));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.SequenceEqual(["bind-key", "-n", "M-0", "select-pane", "-t", "#{session_name}:0.9"]));
@@ -107,9 +110,10 @@ public sealed class PsmuxClientTests
             value.Arguments.Contains("pane-active-border-style") && value.Arguments.Contains("fg=blue,bold"));
         Assert.Contains(executor.Invocations, value =>
             value.Arguments.Contains("status-right")
-            && value.Arguments.Any(argument => argument.Contains("n add", StringComparison.Ordinal)
+            && value.Arguments.Any(argument => argument.Contains("Ctrl+b→n add", StringComparison.Ordinal)
                                                && argument.Contains("x close", StringComparison.Ordinal)
-                                               && argument.Contains("? help", StringComparison.Ordinal)));
+                                               && argument.Contains("O menu", StringComparison.Ordinal)
+                                               && argument.Contains("F1 keys", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -127,14 +131,18 @@ public sealed class PsmuxClientTests
                     AgentProvider.Codex, "reviewer", Environment.CurrentDirectory, "codex", role: "reviewer")),
             ]);
 
-        Assert.Equal(2, executor.Invocations.Count);
-        var format = executor.Invocations[0].Arguments[^1];
+        Assert.Equal(4, executor.Invocations.Count);
+        Assert.Contains(executor.Invocations, value =>
+            value.Arguments.SequenceEqual(["select-pane", "-t", "daily:.%7", "-P", "bg=#0b1117"]));
+        Assert.Contains(executor.Invocations, value =>
+            value.Arguments.SequenceEqual(["select-pane", "-t", "daily:.%9", "-P", "bg=#140d12"]));
+        var borderFormat = executor.Invocations.Single(value => value.Arguments.Contains("pane-border-format"));
+        var format = borderFormat.Arguments[^1];
         Assert.Equal(" #{pane_title} ", format);
         Assert.DoesNotContain("#[", format, StringComparison.Ordinal);
         Assert.DoesNotContain("#{?", format, StringComparison.Ordinal);
-        Assert.Equal(
-            ["set-option", "-t", "daily", "-g", "pane-border-status", "top"],
-            executor.Invocations[1].Arguments);
+        Assert.Contains(executor.Invocations, value => value.Arguments.SequenceEqual(
+            ["set-option", "-t", "daily", "-g", "pane-border-status", "top"]));
     }
 
     [Fact]
@@ -162,7 +170,11 @@ public sealed class PsmuxClientTests
             value.Arguments.Contains("pane-border-status")
             && value.Arguments[^1] == "top");
         Assert.Contains(executor.Invocations, value =>
+            value.Arguments.Contains("-P")
+            && value.Arguments[^1] == "bg=default");
+        Assert.Contains(executor.Invocations, value =>
             value.Arguments.Contains("select-pane")
+            && value.Arguments.Contains("-T")
             && value.Arguments[^1].Contains(" | * WORK | ", StringComparison.Ordinal));
     }
 
@@ -318,7 +330,7 @@ public sealed class PsmuxClientTests
         await client.CapturePaneAsync("daily", "%7", 20);
         await client.RestartPaneAsync("daily", "%7", session);
 
-        Assert.Equal(5, executor.Invocations.Count);
+        Assert.Equal(6, executor.Invocations.Count);
         Assert.All(executor.Invocations, invocation => Assert.Contains("daily:.%7", invocation.Arguments));
     }
 

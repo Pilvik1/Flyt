@@ -80,7 +80,7 @@ public sealed class PsmuxLayoutPlannerTests
 
         var title = PsmuxLayoutPlanner.PaneTitle(session, DeskPaneStatus.NeedsInput);
 
-        Assert.StartsWith("builder · 🔵 BUILDER · ! INPUT ·", title, StringComparison.Ordinal);
+        Assert.StartsWith("builder · 🟦 BUILDER · ! INPUT ·", title, StringComparison.Ordinal);
         Assert.Contains("Flyt", title, StringComparison.Ordinal);
         Assert.True(title.Length <= PsmuxLayoutPlanner.MaximumPaneTitleLength);
         Assert.Equal("builder", PsmuxLayoutPlanner.StableNameFromTitle(title));
@@ -88,11 +88,11 @@ public sealed class PsmuxLayoutPlannerTests
 
     [Theory]
     [InlineData("planner", "🔷")]
-    [InlineData("builder", "🔵")]
-    [InlineData("reviewer", "🟣")]
-    [InlineData("verifier", "🟢")]
-    [InlineData("ops", "🟡")]
-    [InlineData("shell", "⚫")]
+    [InlineData("builder", "🟦")]
+    [InlineData("reviewer", "🟪")]
+    [InlineData("verifier", "🟩")]
+    [InlineData("ops", "🟨")]
+    [InlineData("shell", "⬛")]
     public void PaneTitle_UsesVisibleRoleColourMarker(string role, string marker)
     {
         var session = AgentSessionSpec.Create(

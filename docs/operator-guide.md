@@ -157,7 +157,9 @@ flyt desk delete --all
 ```
 
 `stop` is idempotent and keeps persisted state. `delete` is a separate transactional
-operation and never removes Missions or saved templates. Replacing an existing Desk
+operation that removes Flyt's stored provider-resume links but does not ask the provider
+to delete its own conversation history; it never removes Missions or saved templates.
+Replacing an existing Desk
 configuration requires explicit `configure --replace`; non-interactive replacement
 also requires `--yes`. Run `flyt desk stop --all` from a normal PowerShell window,
 not from inside an attached Desk; Flyt confirms once and retains every Desk for later
@@ -221,6 +223,7 @@ sends the artifact path to the destination pane.
 |---|---|
 | `Alt+1` … `Alt+9` | Jump directly to panes 1–9 |
 | `Alt+0` | Jump directly to pane 10 |
+| `F1` | Open the shortcut sheet without using the prefix |
 | `Ctrl+b`, then `A` | Jump to the next pane needing attention |
 | `Ctrl+b`, then `Z` | Zoom or restore the active pane |
 | `Ctrl+b`, then `n` or `N` | Add a pane to the running Desk |
@@ -235,7 +238,8 @@ sends the artifact path to the destination pane.
 | `Ctrl+b`, then `d` | Detach without stopping the Desk |
 
 Prefix shortcuts are sequential: press `Ctrl+b`, release both keys, then press the
-action key. Do not keep `Ctrl` held while pressing `n`. Update to v0.6.2+ for the
+action key. Do not keep `Ctrl` held while pressing `n`. The status line spells out
+the sequence and `F1` opens the full key map. Update to v0.6.2+ for the
 context-aware action popups; v0.6.0-v0.6.1 could pass unresolved pane placeholders.
 Flyt pane-management bindings are re-applied when the Desk opens.
 

@@ -154,15 +154,15 @@ public static class PsmuxLayoutPlanner
 
         return DeskPalette.NormalizeColor(color) switch
         {
-            "black" or "brightblack" => "⚫",
-            "red" => "🔴",
-            "orange" => "🟠",
-            "yellow" => "🟡",
-            "green" => "🟢",
+            "black" or "brightblack" => "⬛",
+            "red" => "🟥",
+            "orange" => "🟧",
+            "yellow" => "🟨",
+            "green" => "🟩",
             "cyan" => "🔷",
-            "blue" => "🔵",
-            "magenta" or "purple" => "🟣",
-            "white" => "⚪",
+            "blue" => "🟦",
+            "magenta" or "purple" => "🟪",
+            "white" => "⬜",
             _ => "◆",
         };
     }
